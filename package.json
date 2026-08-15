@@ -1,0 +1,73 @@
+{
+  "name": "clawmate-dsh-desktop",
+  "productName": "ClawMate dsh",
+  "version": "0.1.0",
+  "description": "ClawMate 的 dsh 桌面客户端 — 一键安装 / 卸载 DeepSeek Harness，套壳官方 Web UI",
+  "main": "./out/main/index.js",
+  "author": "ClawMate Team",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "dev": "env -u ELECTRON_RUN_AS_NODE electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "start": "env -u ELECTRON_RUN_AS_NODE electron-vite preview",
+    "smoke": "npm run build && env -u ELECTRON_RUN_AS_NODE electron . --no-sandbox --disable-gpu",
+    "smoke:install": "npm run build && DSH_SMOKE_INSTALL=1 env -u ELECTRON_RUN_AS_NODE electron . --no-sandbox --disable-gpu",
+    "smoke:uninstall": "npm run build && DSH_SMOKE_UNINSTALL=1 env -u ELECTRON_RUN_AS_NODE electron . --no-sandbox --disable-gpu",
+    "postinstall": "electron-builder install-app-deps",
+    "electron:build:mac": "npm run build && electron-builder --mac --publish never",
+    "electron:build:win": "npm run build && electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "electron": "^43.4.0",
+    "electron-builder": "^26.15.3",
+    "electron-vite": "^5.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.3.6"
+  },
+  "build": {
+    "appId": "com.clawmate.dsh",
+    "productName": "ClawMate dsh",
+    "directories": {
+      "buildResources": "build",
+      "output": "release"
+    },
+    "files": [
+      "out/**/*",
+      "build/icon.*",
+      "package.json"
+    ],
+    "publish": {
+      "provider": "generic",
+      "url": "https://claw-mate.oss-cn-qingdao.aliyuncs.com/releases/dsh"
+    },
+    "mac": {
+      "target": [
+        { "target": "dmg", "arch": ["x64", "arm64"] },
+        { "target": "zip", "arch": ["x64", "arm64"] }
+      ],
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.icns",
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "gatekeeperAssess": false,
+      "notarize": true
+    },
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "target": ["AppImage"]
+    }
+  }
+}

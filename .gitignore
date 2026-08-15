@@ -1,0 +1,10 @@
+node_modules/
+out/
+dist/
+release/
+*.log
+.DS_Store
+# electron-vite 运行时生成的临时配置转译缓存
+electron.vite.config.*.mjs
+# 冒烟截图
+ui-*.png

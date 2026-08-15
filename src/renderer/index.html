@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClawMate · dsh</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <!-- 动态背景：粒子水波 -->
+    <canvas id="particles" aria-hidden="true"></canvas>
+
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="logo-wrap">
+            <img class="logo" src="./assets/icon.png" alt="ClawMate" />
+          </div>
+          <div class="brand-text">
+            <h1>ClawMate</h1>
+            <span class="badge">dsh</span>
+          </div>
+        </div>
+      </header>
+
+      <main>
+        <!-- 状态 / 主操作卡 -->
+        <section id="status-card" class="card">
+          <div id="status-icon" class="status-icon">
+            <span class="spinner" hidden></span>
+            <svg id="icon-bolt" viewBox="0 0 24 24" width="38" height="38" aria-hidden="true">
+              <path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z" fill="currentColor" />
+            </svg>
+            <svg id="icon-check" viewBox="0 0 24 24" width="38" height="38" style="display:none" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2.4" />
+              <path d="m8 12.5 2.8 2.8L16.5 9" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <svg id="icon-error" viewBox="0 0 24 24" width="38" height="38" style="display:none" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2.4" />
+              <path d="M8.5 8.5l7 7m0-7-7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+            </svg>
+          </div>
+          <h2 id="status-title">正在检测...</h2>
+          <p id="status-desc" class="muted">正在检查 DeepSeek Harness 安装状态</p>
+          <div id="facts" class="facts" hidden>
+            <span class="fact" id="fact-node">Node —</span>
+            <span class="fact" id="fact-dsh">Harness —</span>
+            <span class="fact">端口 127.0.0.1:3080</span>
+          </div>
+          <button id="btn-primary" class="primary-btn" hidden>一键安装 DeepSeek Harness</button>
+        </section>
+
+        <!-- 日志面板 -->
+        <section id="log-panel" class="card log-card" hidden>
+          <div class="log-header">
+            <span>运行日志</span>
+            <span class="log-actions">
+              <button id="btn-copy-log" class="link-btn small" title="复制全部日志">复制</button>
+              <button id="btn-clear-log" class="link-btn small">清空</button>
+            </span>
+          </div>
+          <pre id="log-content"></pre>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <button id="btn-uninstall" class="uninstall-link" hidden>卸载 DeepSeek Harness</button>
+        <span class="meta">回到本页：顶部菜单「控制台 → 回到控制台」或快捷键 <span class="keys" id="keys-back"></span></span>
+        <button id="btn-version" class="version-link" title="关于 ClawMate · dsh">ClawMate · dsh v0.1.0</button>
+      </footer>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

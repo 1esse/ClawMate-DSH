@@ -1,0 +1,551 @@
+/* ============================================================
+   ClawMate · DeepSeek Harness 控制台
+   - 主题：跟随系统明暗（prefers-color-scheme）
+   - 缩放：html font-size = clamp(13px, 1.55vw, 18px)，尺寸全 rem
+   ============================================================ */
+
+:root {
+  /* 深色主题（默认） */
+  --bg: #070b14;
+  --glass: rgba(255, 255, 255, 0.032);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --text: #eef2f8;
+  --muted: #93a1bb;
+  --primary: #5b8cff;
+  --primary-2: #2f6fed;
+  --accent: #8b5cf6;
+  --cyan: #22d3ee;
+  --success: #34d399;
+  --danger: #f87171;
+  --radius: 1rem;
+  --shadow-glow: 0 20px 60px rgba(0, 0, 0, 0.4);
+
+
+  --icon-idle: radial-gradient(circle at 30% 25%, rgba(91, 140, 255, 0.22), rgba(91, 140, 255, 0.06) 70%);
+  --icon-idle-border: rgba(91, 140, 255, 0.25);
+  --icon-ok: radial-gradient(circle at 30% 25%, rgba(52, 211, 153, 0.2), rgba(52, 211, 153, 0.05) 70%);
+  --icon-ok-border: rgba(52, 211, 153, 0.3);
+  --icon-err: radial-gradient(circle at 30% 25%, rgba(248, 113, 113, 0.2), rgba(248, 113, 113, 0.05) 70%);
+  --icon-err-border: rgba(248, 113, 113, 0.3);
+
+  --chips-bg: rgba(255, 255, 255, 0.05);
+  --btn-grad: linear-gradient(135deg, #4f8ef7, #2f6fed 55%, #4c3dff);
+  --btn-shadow: 0 10px 30px rgba(47, 111, 237, 0.4);
+  --link-hover-bg: rgba(91, 140, 255, 0.14);
+  --link-hover-color: #b9ccff;
+  --log-bg: rgba(0, 0, 0, 0.28);
+  --log-border: rgba(255, 255, 255, 0.07);
+  --log-text: #b8c4da;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --footer-meta: #5d6b85;
+  --uninstall-color: #4b5870;
+  --uninstall-hover-bg: rgba(248, 113, 113, 0.12);
+
+  /* 杂散粒子：深色下用更深的蓝紫（浓郁） */
+  --particle-orange: 255, 158, 70;
+  --particle-blue: 96, 122, 224;
+  --particle-violet: 140, 112, 232;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f4f6fb;
+    --glass: rgba(255, 255, 255, 0.62);
+    --glass-border: rgba(15, 23, 42, 0.08);
+    --text: #1b2130;
+    --muted: #5b6575;
+    --shadow-glow: 0 20px 50px rgba(15, 23, 42, 0.08);
+
+    
+    --icon-idle: radial-gradient(circle at 30% 25%, rgba(59, 130, 246, 0.14), rgba(59, 130, 246, 0.05) 70%);
+    --icon-idle-border: rgba(59, 130, 246, 0.22);
+    --icon-ok: radial-gradient(circle at 30% 25%, rgba(22, 163, 74, 0.12), rgba(22, 163, 74, 0.04) 70%);
+    --icon-ok-border: rgba(22, 163, 74, 0.25);
+    --icon-err: radial-gradient(circle at 30% 25%, rgba(220, 38, 38, 0.12), rgba(220, 38, 38, 0.04) 70%);
+    --icon-err-border: rgba(220, 38, 38, 0.25);
+
+    --chips-bg: rgba(15, 23, 42, 0.045);
+    --btn-grad: linear-gradient(135deg, #4f8ef7, #2f6fed 55%, #4c3dff);
+    --btn-shadow: 0 10px 26px rgba(47, 111, 237, 0.3);
+    --link-hover-bg: rgba(59, 130, 246, 0.12);
+    --link-hover-color: #2563eb;
+    --log-bg: rgba(15, 23, 42, 0.04);
+    --log-border: rgba(15, 23, 42, 0.08);
+    --log-text: #475569;
+    --scrollbar-thumb: rgba(15, 23, 42, 0.16);
+    --footer-meta: #8b93a3;
+    --uninstall-color: #a7aebb;
+    --uninstall-hover-bg: rgba(220, 38, 38, 0.1);
+
+    --particle-orange: 235, 120, 45;
+    --particle-blue: 62, 96, 205;
+    --particle-violet: 108, 84, 200;
+  }
+}
+
+/* 根字号随窗口宽度线性缩放（下限 12px 防太小，上限 28px 防过大） */
+html {
+  font-size: clamp(12px, 1.5vw, 28px);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.78rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  overflow-y: auto;
+}
+
+/* 正文可选中复制；交互控件防误选 */
+button,
+.link-btn,
+kbd {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---------------- 动态背景 ---------------- */
+
+/* 粒子涟漪层（canvas） */
+#particles {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+}
+
+#app {
+  max-width: 31rem;
+  margin: 0 auto;
+  padding: 2rem 1.35rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* 主体内容垂直居中（视觉往中间靠） */
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* ---------------- 顶栏 ---------------- */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6.1rem; /* 给顶部的粒子螃蟹留出舞台 */
+  animation: fade-up 0.5s ease both;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.logo-wrap {
+  position: relative;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 0.65rem;
+  overflow: hidden;
+}
+.logo-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.brand-text h1 {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  line-height: 1.2;
+  background: linear-gradient(120deg, var(--text) 20%, var(--primary) 60%, var(--accent) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.badge {
+  display: inline-block;
+  margin-top: 0.18rem;
+  font-size: 0.62rem;
+  color: var(--muted);
+  background: var(--chips-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  padding: 0.06rem 0.56rem;
+  letter-spacing: 0.2px;
+}
+
+/* ---------------- 状态卡（无边框玻璃，视觉一体化） ---------------- */
+.card {
+  background: var(--glass);
+  border: none;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-glow);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  padding: 2.1rem 2.2rem 1.9rem;
+  margin-bottom: 0.9rem;
+}
+
+#status-card {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: card-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.status-icon {
+  position: relative;
+  width: 4.2rem;
+  height: 4.2rem;
+  border-radius: 1.35rem;
+  background: var(--icon-idle);
+  border: 1px solid var(--icon-idle-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 1.25rem;
+  color: var(--primary);
+  transition: background 0.3s, border-color 0.3s, color 0.3s;
+}
+.status-icon.ok {
+  background: var(--icon-ok);
+  border-color: var(--icon-ok-border);
+  color: var(--success);
+}
+.status-icon.err {
+  background: var(--icon-err);
+  border-color: var(--icon-err-border);
+  color: var(--danger);
+}
+.status-icon > svg {
+  width: 2.1rem;
+  height: 2.1rem;
+  animation: icon-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes icon-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-12deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+#status-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  margin-bottom: 0.34rem;
+  animation: fade-up 0.5s 0.08s ease both;
+}
+#status-desc {
+  color: var(--muted);
+  font-size: 0.75rem;
+  max-width: 22rem;
+  animation: fade-up 0.5s 0.14s ease both;
+}
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 环境信息胶囊 */
+.facts {
+  display: flex;
+  gap: 0.56rem;
+  margin-top: 1rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  animation: fade-up 0.5s 0.2s ease both;
+}
+.fact {
+  font-size: 0.64rem;
+  color: var(--muted);
+  background: var(--chips-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  padding: 0.16rem 0.67rem;
+  transition: border-color 0.2s, color 0.2s;
+}
+.fact:hover {
+  border-color: rgba(91, 140, 255, 0.4);
+  color: var(--primary);
+}
+
+/* ---------------- 主按钮（渐变 + 流光扫过） ---------------- */
+.primary-btn {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  border: none;
+  border-radius: 0.72rem;
+  padding: 0.72rem 0;
+  margin-top: 1.55rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: #fff;
+  cursor: pointer;
+  background: var(--btn-grad);
+  box-shadow: var(--btn-shadow);
+  animation: fade-up 0.5s 0.26s ease both;
+  transition: transform 0.14s ease, box-shadow 0.25s ease, filter 0.2s ease;
+}
+/* 流光扫过 */
+.primary-btn::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -80%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+  animation: shimmer 3.2s ease-in-out infinite;
+}
+@keyframes shimmer {
+  0%,
+  60% {
+    left: -80%;
+  }
+  100% {
+    left: 130%;
+  }
+}
+.primary-btn:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 14px 40px rgba(47, 111, 237, 0.55);
+  transform: translateY(-2px);
+}
+.primary-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+.primary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* ---------------- 日志 ---------------- */
+.log-card {
+  padding: 0.78rem 0.9rem;
+  text-align: left;
+  animation: fade-up 0.45s ease both;
+}
+.log-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.67rem;
+  color: var(--muted);
+  margin-bottom: 0.45rem;
+}
+.log-actions {
+  display: flex;
+  gap: 0.2rem;
+}
+.link-btn {
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-size: 0.7rem;
+  cursor: pointer;
+  padding: 0.16rem 0.45rem;
+  border-radius: 0.4rem;
+  transition: background 0.15s, color 0.15s;
+}
+.link-btn:hover {
+  background: var(--link-hover-bg);
+  color: var(--link-hover-color);
+}
+#log-content {
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.67rem;
+  line-height: 1.7;
+  color: var(--log-text);
+  background: var(--log-bg);
+  border: 1px solid var(--log-border);
+  border-radius: 0.56rem;
+  padding: 0.55rem 0.67rem;
+  max-height: 14.5rem;
+  overflow-y: auto;
+  /* 细窄半透明滚动条 */
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+#log-content::-webkit-scrollbar {
+  width: 5px;
+}
+#log-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+#log-content::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 3px;
+}
+#log-content::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb);
+  filter: brightness(1.5);
+}
+
+/* ---------------- 旋转动画 ---------------- */
+.spinner {
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  border: 0.17rem solid rgba(91, 140, 255, 0.16);
+  border-top-color: var(--primary);
+  animation: spin 0.85s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------------- 底部 ---------------- */
+.footer {
+  margin-top: auto;
+  padding-top: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.28rem;
+}
+.meta {
+  color: var(--footer-meta);
+  font-size: 0.64rem;
+  line-height: 1.6;
+  display: inline-flex;
+  align-items: center;
+}
+/* 快捷键：低调纯文字（无背景无边框），用 muted 色与 meta 融合 */
+.keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12rem;
+  margin-left: 0.12rem;
+}
+.keys kbd {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
+  font-size: 0.66rem;
+  font-weight: 500;
+  line-height: 1.6; /* 与 meta 行高一致，垂直对齐 */
+  color: var(--muted);
+  background: none;
+  border: none;
+  padding: 0;
+}
+/* 卸载入口：极小、低调 */
+.uninstall-link {
+  background: none;
+  border: none;
+  color: var(--uninstall-color);
+  font-size: 0.64rem;
+  cursor: pointer;
+  padding: 0.2rem 0.56rem;
+  border-radius: 0.45rem;
+  transition: color 0.18s ease, background 0.18s ease;
+}
+.uninstall-link:hover {
+  color: var(--danger);
+  background: var(--uninstall-hover-bg);
+}
+/* footer「版本号」入口：点击弹关于（无下划线，hover 变色提示可点） */
+.version-link {
+  background: none;
+  border: none;
+  color: var(--footer-meta);
+  font-size: 0.64rem;
+  cursor: pointer;
+  padding: 0.15rem 0.3rem;
+  border-radius: 0.3rem;
+  transition: color 0.18s ease;
+}
+.version-link:hover {
+  color: var(--primary);
+}
+
+/* ---------------- 日志出现时的紧凑布局（内容上移压缩，一屏内放下） ---------------- */
+#app.has-log {
+  padding-top: 1rem;
+}
+#app.has-log .topbar {
+  margin-bottom: 2rem;
+}
+#app.has-log .card {
+  padding: 1.15rem 2.2rem 1rem;
+}
+#app.has-log .status-icon {
+  width: 3.1rem;
+  height: 3.1rem;
+  margin-bottom: 0.7rem;
+}
+#app.has-log .status-icon > svg {
+  width: 1.7rem;
+  height: 1.7rem;
+}
+#app.has-log #status-title {
+  font-size: 0.95rem;
+  margin-bottom: 0.15rem;
+}
+#app.has-log #status-desc {
+  font-size: 0.7rem;
+}
+#app.has-log .facts {
+  margin-top: 0.55rem;
+}
+#app.has-log .primary-btn {
+  margin-top: 0.85rem;
+  padding: 0.5rem 0;
+}
+#app.has-log .log-card {
+  padding: 0.55rem 0.9rem;
+  margin-bottom: 0.4rem;
+}
+#app.has-log #log-content {
+  max-height: 9.5rem;
+}
