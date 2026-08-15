@@ -296,12 +296,14 @@ let particles: Particle[] = []
 /** 螃蟹图标采样点（归一化 0..1） */
 let shapePoints: { x: number; y: number }[] = []
 let shapeReady = false
+/** 螃蟹形状包围盒（归一化 0..1）：用于把形状中心对齐到显示中心，避免偏上/偏下 */
+let shapeBounds = { minX: 0, minY: 0, maxX: 1, maxY: 1 }
 /** 螃蟹显示中心与尺寸 */
 let cx = 0
 let cy = 0
 let csize = 0
 
-const SHAPE_N = 300 // 螃蟹形状粒子数（分散）
+const SHAPE_N = 400 // 螃蟹形状粒子数（只采橙色蟹身，400 粒保证轮廓清晰）
 const AMBIENT_N = 48 // 背景杂散粒子数
 
 /* ---------------- 水面网格（water ripple：波沿轨迹扩散，非固定圆形） ---------------- */
@@ -435,7 +437,7 @@ window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', re
 /** 当前根字号（窗口缩放适配粒子大小） */
 const rootFs = (): number => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
 
-/** 离屏采样 ClawMate 螃蟹图标，得到形状点集 */
+/** 离屏采样 ClawMate 螃蟹 logo：只采橙色蟹身像素（排除蓝色背景/白色冲浪板/白色 dsh 字），聚合后是清晰螃蟹 */
 function sampleShape(): Promise<void> {
   return new Promise((resolve) => {
     const img = new Image()
@@ -449,13 +451,31 @@ function sampleShape(): Promise<void> {
         octx.drawImage(img, 0, 0, S, S)
         const data = octx.getImageData(0, 0, S, S).data
         const pts: { x: number; y: number }[] = []
+        let minX = 1
+        let minY = 1
+        let maxX = 0
+        let maxY = 0
         for (let y = 0; y < S; y++) {
           for (let x = 0; x < S; x++) {
-            if (data[(y * S + x) * 4 + 3] > 110) pts.push({ x: x / S, y: y / S })
+            const i = (y * S + x) * 4
+            const r = data[i]
+            const g = data[i + 1]
+            const b = data[i + 2]
+            // 橙色螃蟹：R 显著高于 G/B（排除蓝色海浪背景 + 白色冲浪板/dsh 字）
+            if (r > 120 && r > g + 25 && r > b + 40) {
+              const nx = x / S
+              const ny = y / S
+              pts.push({ x: nx, y: ny })
+              if (nx < minX) minX = nx
+              if (ny < minY) minY = ny
+              if (nx > maxX) maxX = nx
+              if (ny > maxY) maxY = ny
+            }
           }
         }
         if (pts.length > 0) {
           shapePoints = pts
+          shapeBounds = { minX, minY, maxX, maxY }
           shapeReady = true
         }
       } catch {
@@ -466,6 +486,18 @@ function sampleShape(): Promise<void> {
     img.onerror = () => resolve()
     img.src = iconUrl
   })
+}
+
+/** 形状采样点 → 显示目标位置（包围盒中心对齐 cx,cy，最大边撑满 csize） */
+function shapeTarget(sx: number, sy: number): { tx: number; ty: number } {
+  const b = shapeBounds
+  const bw = Math.max(0.001, b.maxX - b.minX)
+  const bh = Math.max(0.001, b.maxY - b.minY)
+  const scale = csize / Math.max(bw, bh)
+  return {
+    tx: cx + (sx - (b.minX + b.maxX) / 2) * scale,
+    ty: cy + (sy - (b.minY + b.maxY) / 2) * scale
+  }
 }
 
 function resizeParticles(): void {
@@ -489,8 +521,9 @@ function resizeParticles(): void {
   // 窗口变化：只更新粒子目标位置（平滑 spring 迁移），不重置位置/重聚合
   for (const p of particles) {
     if (p.isShape) {
-      p.tx = cx + (p.sx - 0.5) * csize
-      p.ty = cy + (p.sy - 0.5) * csize
+      const t = shapeTarget(p.sx, p.sy)
+      p.tx = t.tx
+      p.ty = t.ty
     } else {
       p.tx = p.sx * pW
       p.ty = p.sy * pH
@@ -501,11 +534,12 @@ function resizeParticles(): void {
 function buildParticles(): void {
   const fs = rootFs() / 16 // 粒子大小随窗口缩放
   const list: Particle[] = []
-  // 形状粒子（目标 = 螃蟹采样点映射到显示区域）；初始随机散布，打开后动画聚合
+  // 形状粒子（目标 = 螃蟹采样点映射到显示区域，包围盒中心对齐）；初始随机散布，打开后动画聚合
   if (shapeReady && shapePoints.length > 0) {
     const step = shapePoints.length / SHAPE_N
     for (let i = 0; i < SHAPE_N; i++) {
       const sp = shapePoints[Math.floor(i * step)]
+      const t = shapeTarget(sp.x, sp.y)
       list.push({
         x: Math.random() * pW,
         y: Math.random() * pH,
@@ -519,8 +553,8 @@ function buildParticles(): void {
         isShape: true,
         sx: sp.x,
         sy: sp.y,
-        tx: cx + (sp.x - 0.5) * csize,
-        ty: cy + (sp.y - 0.5) * csize
+        tx: t.tx,
+        ty: t.ty
       })
     }
   }
