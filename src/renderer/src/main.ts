@@ -660,6 +660,136 @@ void sampleShape().then(() => {
   requestAnimationFrame(tickParticles)
 })
 
+/* ---------------- 打赏弹窗 ---------------- */
+
+import QRCode from 'qrcode'
+
+const donateModal = $('donate-modal')
+const donateClose = $<HTMLButtonElement>('donate-close')
+const donateError = $<HTMLElement>('donate-error')
+const donateAmounts = $('donate-amounts')
+const donateStepAmount = $('donate-step-amount')
+const donateStepWechat = $('donate-step-wechat')
+const donateStepAlipay = $('donate-step-alipay')
+const donateStepSuccess = $('donate-step-success')
+const donateQr = $<HTMLCanvasElement>('donate-qr')
+const btnDonate = $<HTMLButtonElement>('btn-donate')
+const btnDonateBack1 = $<HTMLButtonElement>('donate-back-1')
+const btnDonateBack2 = $<HTMLButtonElement>('donate-back-2')
+const donateAlipayAmount = $('donate-alipay-amount')
+const donateSuccessAmount = $('donate-success-amount')
+
+let donateAmount = 0
+let donateOrderNo = ''
+let donateTimer: number | null = null
+
+function showDonateStep(el: HTMLElement): void {
+  for (const s of [donateStepAmount, donateStepWechat, donateStepAlipay, donateStepSuccess]) {
+    s.hidden = s !== el
+  }
+  donateError.hidden = true
+}
+
+function stopDonatePoll(): void {
+  if (donateTimer !== null) {
+    clearInterval(donateTimer)
+    donateTimer = null
+  }
+}
+
+function openDonate(): void {
+  donateAmount = 0
+  donateOrderNo = ''
+  stopDonatePoll()
+  showDonateStep(donateStepAmount)
+  donateModal.hidden = false
+  // 默认选中 5 元
+  for (const b of donateAmounts.querySelectorAll<HTMLButtonElement>('.amount-btn')) {
+    b.classList.toggle('active', b.dataset.amount === '5')
+  }
+  donateAmount = 5
+}
+
+function closeDonate(): void {
+  stopDonatePoll()
+  donateModal.hidden = true
+}
+
+function setDonateError(msg: string): void {
+  donateError.textContent = msg
+  donateError.hidden = false
+}
+
+async function payDonate(method: 'alipay' | 'wechat'): Promise<void> {
+  if (!donateAmount) {
+    setDonateError('请先选择金额')
+    return
+  }
+  stopDonatePoll()
+  donateError.hidden = true
+  const r = await window.dshAPI.donateCreateOrder(donateAmount, method)
+  if (!r.ok || !r.orderNo) {
+    setDonateError(r.error || '下单失败，请检查网络后重试')
+    return
+  }
+  donateOrderNo = r.orderNo
+
+  if (method === 'wechat') {
+    if (!r.qrCode) {
+      setDonateError('未获取到二维码，请稍后重试')
+      return
+    }
+    await QRCode.toCanvas(donateQr, r.qrCode, { width: 220, margin: 1, errorCorrectionLevel: 'M' })
+    showDonateStep(donateStepWechat)
+  } else {
+    if (!r.paymentUrl) {
+      setDonateError('未获取到支付链接，请稍后重试')
+      return
+    }
+    donateAlipayAmount.textContent = `支付金额：¥${r.amount ?? donateAmount}`
+    showDonateStep(donateStepAlipay)
+    await window.dshAPI.openExternal(r.paymentUrl) // 浏览器打开支付宝
+  }
+  startDonatePoll()
+}
+
+function startDonatePoll(): void {
+  donateTimer = window.setInterval(async () => {
+    if (!donateOrderNo) return
+    const r = await window.dshAPI.donateCheckOrder(donateOrderNo)
+    if (r.paid) {
+      stopDonatePoll()
+      donateSuccessAmount.textContent = `¥${donateAmount}，感谢你的支持！`
+      showDonateStep(donateStepSuccess)
+    }
+  }, 2500)
+}
+
+btnDonate.addEventListener('click', openDonate)
+donateClose.addEventListener('click', closeDonate)
+donateModal.addEventListener('click', (e) => {
+  if (e.target === donateModal) closeDonate() // 点击遮罩关闭
+})
+donateAmounts.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.amount-btn')
+  if (!btn) return
+  for (const b of donateAmounts.querySelectorAll<HTMLButtonElement>('.amount-btn')) {
+    b.classList.toggle('active', b === btn)
+  }
+  donateAmount = Number(btn.dataset.amount) || 0
+})
+donateModal.querySelectorAll<HTMLButtonElement>('.method-btn').forEach((btn) => {
+  btn.addEventListener('click', () => void payDonate(btn.dataset.method as 'alipay' | 'wechat'))
+})
+btnDonateBack1.addEventListener('click', () => {
+  stopDonatePoll()
+  showDonateStep(donateStepAmount)
+})
+btnDonateBack2.addEventListener('click', () => {
+  stopDonatePoll()
+  showDonateStep(donateStepAmount)
+})
+
 /* ---------------- 启动 ---------------- */
 
 // 演示模式：?demo=<phase> 跳过检测直接渲染某个状态（仅用于截图/演示）

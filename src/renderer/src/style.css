@@ -549,3 +549,170 @@ main {
 #app.has-log #log-content {
   max-height: 9.5rem;
 }
+
+/* ---------------- 打赏弹窗 ---------------- */
+.donate-link {
+  background: none;
+  border: none;
+  color: var(--footer-meta);
+  font-size: 0.64rem;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.18s ease;
+}
+.donate-link:hover {
+  color: var(--primary);
+}
+
+.footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(4, 8, 16, 0.5);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.modal-card {
+  position: relative;
+  width: min(22rem, 92vw);
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: 1.1rem;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+  padding: 1.8rem 1.6rem 1.5rem;
+  text-align: center;
+  animation: fade-up 0.3s ease both;
+}
+.modal-close {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.7rem;
+  background: none;
+  border: none;
+  color: var(--footer-meta);
+  font-size: 0.9rem;
+  cursor: pointer;
+  padding: 0.3rem;
+  line-height: 1;
+  border-radius: 0.3rem;
+  transition: color 0.18s ease;
+}
+.modal-close:hover {
+  color: var(--text);
+}
+
+.donate-step h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1.05rem;
+  color: var(--text);
+}
+.donate-crab {
+  font-size: 2.2rem;
+  line-height: 1;
+  margin-bottom: 0.5rem;
+}
+.donate-crab.success {
+  animation: crab-jump 0.5s ease 2;
+}
+@keyframes crab-jump {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+.donate-sub {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.donate-hint {
+  margin: 0.6rem 0 0.8rem;
+  color: var(--footer-meta);
+  font-size: 0.7rem;
+}
+
+.donate-amounts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.amount-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  background: var(--chips-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 0.65rem;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+  padding: 0.55rem 0 0.45rem;
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.18s ease, background 0.18s ease;
+}
+.amount-btn:hover {
+  border-color: var(--primary);
+  transform: translateY(-2px);
+}
+.amount-btn.active {
+  border-color: var(--primary);
+  background: rgba(91, 140, 255, 0.14);
+}
+.amount-note {
+  font-size: 0.58rem;
+  font-weight: 400;
+  color: var(--footer-meta);
+}
+
+.donate-methods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+.method-btn {
+  border: 1px solid var(--glass-border);
+  border-radius: 0.65rem;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 500;
+  padding: 0.6rem 0;
+  cursor: pointer;
+  transition: filter 0.18s ease, transform 0.18s ease;
+}
+.method-btn:hover {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+.method-alipay {
+  background: linear-gradient(135deg, #1677ff, #0f5fd4);
+}
+.method-wechat {
+  background: linear-gradient(135deg, #07c160, #06a553);
+}
+
+.donate-qr {
+  width: 11rem;
+  height: 11rem;
+  background: #fff;
+  border-radius: 0.6rem;
+  padding: 0.4rem;
+  margin: 0.6rem auto 0;
+  display: block;
+}
+.donate-step .link-btn {
+  margin-top: 0.4rem;
+}
+.donate-error {
+  margin: 0.7rem 0 0;
+  color: var(--danger);
+  font-size: 0.72rem;
+}

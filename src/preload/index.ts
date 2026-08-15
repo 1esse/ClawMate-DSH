@@ -20,6 +20,17 @@ const api = {
   openUI: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('app:open-ui'),
   /** 弹关于对话框（含免责声明） */
   showAbout: (): Promise<void> => ipcRenderer.invoke('app:show-about'),
+  /** 打赏：创建订单（amount 元，method: alipay/wechat）→ 返回二维码/支付链接 */
+  donateCreateOrder: (
+    amount: number,
+    method: 'alipay' | 'wechat'
+  ): Promise<{ ok: boolean; orderNo?: string; paymentUrl?: string; qrCode?: string; amount?: number; error?: string }> =>
+    ipcRenderer.invoke('donate:create-order', amount, method),
+  /** 打赏：轮询查单 */
+  donateCheckOrder: (orderNo: string): Promise<{ paid: boolean; error?: string }> =>
+    ipcRenderer.invoke('donate:check-order', orderNo),
+  /** 打开外部链接（支付宝支付跳转） */
+  openExternal: (url: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('app:open-external', url),
   /** 安装/启动日志推送 */
   onLog: (cb: (line: string) => void): void => {
     ipcRenderer.on('dsh:log', (_e, line: string) => cb(line))

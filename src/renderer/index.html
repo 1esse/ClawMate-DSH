@@ -66,9 +66,64 @@
       <footer class="footer">
         <button id="btn-uninstall" class="uninstall-link" hidden>卸载 DeepSeek Harness</button>
         <span class="meta">回到本页：顶部菜单「控制台 → 回到控制台」或快捷键 <span class="keys" id="keys-back"></span></span>
-        <button id="btn-version" class="version-link" title="关于 ClawMate · dsh">ClawMate · dsh v0.1.0</button>
+        <span class="footer-actions">
+          <button id="btn-donate" class="donate-link" title="支持一下开发者">请我喝杯咖啡 ☕</button>
+          <button id="btn-version" class="version-link" title="关于 ClawMate · dsh">ClawMate · dsh v0.1.0</button>
+        </span>
       </footer>
     </div>
+
+    <!-- 打赏弹窗 -->
+    <div id="donate-modal" class="modal-mask" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="打赏">
+        <button id="donate-close" class="modal-close" aria-label="关闭">✕</button>
+
+        <!-- 步骤 1：选择金额 -->
+        <div id="donate-step-amount" class="donate-step">
+          <div class="donate-crab">🦀</div>
+          <h3>请我喝杯咖啡 ☕</h3>
+          <p class="donate-sub">你的支持会让 ClawMate 这只螃蟹游得更远</p>
+          <div class="donate-amounts" id="donate-amounts">
+            <button class="amount-btn" data-amount="1">¥1<span class="amount-note">矿泉水</span></button>
+            <button class="amount-btn" data-amount="2">¥2<span class="amount-note">一包辣条</span></button>
+            <button class="amount-btn" data-amount="5">¥5<span class="amount-note">一杯奶茶</span></button>
+            <button class="amount-btn" data-amount="10">¥10<span class="amount-note">一杯咖啡</span></button>
+          </div>
+          <div class="donate-methods">
+            <button class="method-btn method-alipay" data-method="alipay">支付宝</button>
+            <button class="method-btn method-wechat" data-method="wechat">微信支付</button>
+          </div>
+        </div>
+
+        <!-- 步骤 2：微信扫码 -->
+        <div id="donate-step-wechat" class="donate-step" hidden>
+          <h3>微信扫码，投喂螃蟹 🦀</h3>
+          <canvas id="donate-qr" class="donate-qr" width="220" height="220"></canvas>
+          <p class="donate-hint">打开微信「扫一扫」完成支付</p>
+          <button id="donate-back-1" class="link-btn">返回</button>
+        </div>
+
+        <!-- 步骤 2b：支付宝跳转 -->
+        <div id="donate-step-alipay" class="donate-step" hidden>
+          <div class="donate-crab">🦀</div>
+          <h3>支付宝正在打开…</h3>
+          <p class="donate-sub">请在新打开的页面完成支付</p>
+          <p class="donate-hint" id="donate-alipay-amount"></p>
+          <button id="donate-back-2" class="link-btn">返回</button>
+        </div>
+
+        <!-- 步骤 3：支付成功 -->
+        <div id="donate-step-success" class="donate-step" hidden>
+          <div class="donate-crab success">🦀</div>
+          <h3>感谢投喂！</h3>
+          <p class="donate-sub">这只螃蟹会记住你的好</p>
+          <p class="donate-hint" id="donate-success-amount"></p>
+        </div>
+
+        <p id="donate-error" class="donate-error" hidden></p>
+      </div>
+    </div>
+
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

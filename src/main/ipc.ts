@@ -1,9 +1,10 @@
-import { ipcMain, dialog, type BrowserWindow } from 'electron'
+import { ipcMain, dialog, shell, type BrowserWindow } from 'electron'
 import { installDsh, uninstallDsh, isDshInstalled, getInstallSource } from './install'
 import { startDsh, stopDsh, isDshAlive, onDshExited } from './dsh'
 import { findNode } from './runtime'
 import { DSH_URL, DSH_STATE_DIR } from './paths'
 import { existsSync } from 'node:fs'
+import { createDonateOrder, checkDonateOrder, DONATE_AMOUNTS, type DonateMethod } from './donate'
 
 export interface DshStatus {
   installed: boolean
@@ -96,6 +97,33 @@ export function registerIpc(getWindow: () => BrowserWindow | null, callbacks: Ip
   // 回到本地控制台页（footer 关于入口）
   ipcMain.handle('app:show-about', async (): Promise<void> => {
     onShowAbout?.()
+  })
+
+  // 打赏：创建订单（微信扫码 / 支付宝跳转）
+  ipcMain.handle(
+    'donate:create-order',
+    async (event, amount: unknown, method: unknown): Promise<unknown> => {
+      const amt = Number(amount)
+      const m = String(method) as DonateMethod
+      if (!Number.isFinite(amt) || !DONATE_AMOUNTS.includes(amt as (typeof DONATE_AMOUNTS)[number])) {
+        return { ok: false, error: `金额仅支持 ${DONATE_AMOUNTS.join('/')} 元` }
+      }
+      if (m !== 'alipay' && m !== 'wechat') return { ok: false, error: '不支持的支付方式' }
+      return createDonateOrder(amt, m)
+    }
+  )
+
+  // 打赏：轮询查单
+  ipcMain.handle('donate:check-order', async (event, orderNo: unknown): Promise<unknown> => {
+    if (typeof orderNo !== 'string' || !orderNo) return { paid: false, error: '缺少订单号' }
+    return checkDonateOrder(orderNo)
+  })
+
+  // 打开外部链接（仅 http/https，支付宝支付跳转用）
+  ipcMain.handle('app:open-external', async (event, url: unknown): Promise<{ ok: boolean }> => {
+    if (typeof url !== 'string' || !/^https?:\/\//.test(url)) return { ok: false }
+    await shell.openExternal(url)
+    return { ok: true }
   })
 
   // dsh 进程意外退出 → 通知渲染层；若正停留在官方 UI，自动切回控制台
