@@ -494,16 +494,9 @@ main {
   color: var(--danger);
   background: var(--uninstall-hover-bg);
 }
-/* footer「版本号」入口：点击弹关于（无下划线，hover 变色提示可点） */
+/* footer「版本号」入口样式已由 .footer-actions button 统一管理（见打赏弹窗段） */
 .version-link {
-  background: none;
-  border: none;
-  color: var(--footer-meta);
-  font-size: 0.64rem;
-  cursor: pointer;
-  padding: 0.15rem 0.3rem;
   border-radius: 0.3rem;
-  transition: color 0.18s ease;
 }
 .version-link:hover {
   color: var(--primary);
@@ -551,23 +544,28 @@ main {
 }
 
 /* ---------------- 打赏弹窗 ---------------- */
-.donate-link {
-  background: none;
-  border: none;
-  color: var(--footer-meta);
-  font-size: 0.64rem;
-  cursor: pointer;
-  padding: 0;
-  transition: color 0.18s ease;
-}
-.donate-link:hover {
-  color: var(--primary);
-}
-
 .footer-actions {
   display: inline-flex;
   align-items: center;
   gap: 0.9rem;
+  line-height: 1.6;
+}
+/* footer 两个入口按钮统一：继承字体 + inline-flex 内容居中，保证同一水平线 */
+.footer-actions button {
+  font-family: inherit;
+  font-size: 0.64rem;
+  line-height: 1.6;
+  display: inline-flex;
+  align-items: center;
+  background: none;
+  border: none;
+  color: var(--footer-meta);
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.18s ease;
+}
+.footer-actions button:hover {
+  color: var(--primary);
 }
 
 .modal-mask {
@@ -580,6 +578,10 @@ main {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+/* hidden 属性优先于 display:flex（否则弹窗默认显示且关不掉） */
+.modal-mask[hidden] {
+  display: none;
 }
 .modal-card {
   position: relative;
@@ -615,12 +617,16 @@ main {
   font-size: 1.05rem;
   color: var(--text);
 }
-.donate-crab {
-  font-size: 2.2rem;
-  line-height: 1;
-  margin-bottom: 0.5rem;
+.donate-logo {
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 0.8rem;
+  margin: 0 auto 0.7rem;
+  display: block;
+  object-fit: cover;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
 }
-.donate-crab.success {
+.donate-logo.success {
   animation: crab-jump 0.5s ease 2;
 }
 @keyframes crab-jump {
@@ -694,6 +700,38 @@ main {
 }
 .method-alipay {
   background: linear-gradient(135deg, #1677ff, #0f5fd4);
+}
+.method-btn:disabled {
+  background: var(--chips-bg);
+  color: var(--footer-meta);
+  cursor: not-allowed;
+  filter: none;
+  transform: none;
+  border: 1px solid var(--glass-border);
+  opacity: 0.75;
+}
+.method-btn:disabled:hover {
+  filter: none;
+  transform: none;
+}
+.method-btn.loading {
+  position: relative;
+  pointer-events: none;
+}
+.method-btn.loading::before {
+  content: '';
+  display: inline-block;
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: donate-spin 0.7s linear infinite;
+  margin-right: 0.4rem;
+  vertical-align: -0.1rem;
+}
+@keyframes donate-spin {
+  to { transform: rotate(360deg); }
 }
 .method-wechat {
   background: linear-gradient(135deg, #07c160, #06a553);

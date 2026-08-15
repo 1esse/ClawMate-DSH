@@ -1,7 +1,4 @@
 import { app } from 'electron'
-import { join } from 'node:path'
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
-import { randomBytes } from 'node:crypto'
 
 /** 打赏白名单金额（元）—— 与 ClawMate-Server services/order.ts DONATE_AMOUNTS 保持一致 */
 export const DONATE_AMOUNTS = [1, 2, 5, 10] as const
@@ -14,27 +11,11 @@ export interface DonateOrderResult {
   amount: number
 }
 
-/** 后端地址：开发 localhost:3002 / 生产 120.27.19.183:3002（与 ClawMate 同服务器） */
+/** 后端地址：开发 localhost:3000 / 生产 https://api.clawmate.site（nginx 443 反代，与 ClawMate-Server .env 一致）
+ *  可用环境变量 DSH_DONATE_URL 覆盖（调试用） */
 function serverUrl(): string {
-  return app.isPackaged ? 'http://120.27.19.183:3002' : 'http://localhost:3002'
-}
-
-/** 匿名机器码：userData 下持久化随机 ID，用于关联打赏订单（不采集任何信息） */
-function getMachineCode(): string {
-  try {
-    const file = join(app.getPath('userData'), 'donate-machine-id')
-    if (existsSync(file)) {
-      const cached = readFileSync(file, 'utf-8').trim()
-      if (cached) return cached
-    }
-    const id = `dsh-${randomBytes(16).toString('hex')}`
-    mkdirSync(app.getPath('userData'), { recursive: true })
-    writeFileSync(file, id, 'utf-8')
-    return id
-  } catch {
-    // 极端情况（磁盘只读等）退回内存随机
-    return `dsh-${randomBytes(16).toString('hex')}`
-  }
+  if (process.env.DSH_DONATE_URL) return process.env.DSH_DONATE_URL
+  return app.isPackaged ? 'https://api.clawmate.site' : 'http://localhost:3000'
 }
 
 export async function createDonateOrder(
@@ -44,22 +25,31 @@ export async function createDonateOrder(
   if (!DONATE_AMOUNTS.includes(amount as (typeof DONATE_AMOUNTS)[number])) {
     return { ok: false, error: `金额仅支持 ${DONATE_AMOUNTS.join('/')} 元` }
   }
+  const url = `${serverUrl()}/api/v1/license/donate/create-order`
   try {
-    const res = await fetch(`${serverUrl()}/api/v1/license/donate/create-order`, {
+    const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ machineCode: getMachineCode(), amount, paymentMethod }),
+      // 打赏不涉及授权，无需机器码/设备标识：不采集、不上传任何设备信息
+      body: JSON.stringify({ amount, paymentMethod }),
       signal: AbortSignal.timeout(15000)
     })
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string }
-      return { ok: false, error: body.error || `HTTP ${res.status}` }
+      const err = body.error || `HTTP ${res.status}`
+      console.error(`[donate] create-order failed: ${url} → ${res.status} ${err}`)
+      return { ok: false, error: err }
     }
     const data = (await res.json()) as DonateOrderResult
-    if (!data.orderNo) return { ok: false, error: '下单失败：响应缺少订单号' }
+    if (!data.orderNo) {
+      console.error(`[donate] create-order missing orderNo: ${url} →`, JSON.stringify(data).slice(0, 200))
+      return { ok: false, error: '下单失败：响应缺少订单号' }
+    }
     return { ok: true, data }
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : '网络请求失败' }
+    const msg = e instanceof Error ? e.message : '网络请求失败'
+    console.error(`[donate] create-order fetch error: ${url} →`, msg, e instanceof Error ? (e as Error & { cause?: Error }).cause?.message ?? '' : '')
+    return { ok: false, error: msg }
   }
 }
 

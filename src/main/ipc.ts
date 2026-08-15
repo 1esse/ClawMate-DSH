@@ -1,4 +1,4 @@
-import { ipcMain, dialog, shell, type BrowserWindow } from 'electron'
+import { ipcMain, dialog, shell, app, type BrowserWindow } from 'electron'
 import { installDsh, uninstallDsh, isDshInstalled, getInstallSource } from './install'
 import { startDsh, stopDsh, isDshAlive, onDshExited } from './dsh'
 import { findNode } from './runtime'
@@ -97,6 +97,11 @@ export function registerIpc(getWindow: () => BrowserWindow | null, callbacks: Ip
   // 回到本地控制台页（footer 关于入口）
   ipcMain.handle('app:show-about', async (): Promise<void> => {
     onShowAbout?.()
+  })
+
+  // 应用版本号（footer 显示用，跟随打包版本而不是写死）
+  ipcMain.handle('app:get-version', async (): Promise<string> => {
+    return app.getVersion()
   })
 
   // 打赏：创建订单（微信扫码 / 支付宝跳转）

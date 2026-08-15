@@ -23,10 +23,16 @@ const factDsh = $('fact-dsh')
 const btnPrimary = $<HTMLButtonElement>('btn-primary')
 const btnUninstall = $<HTMLButtonElement>('btn-uninstall')
 const btnVersion = $<HTMLButtonElement>('btn-version')
+const appVersion = $('app-version')
 const logPanel = $('log-panel')
 const logContent = $<HTMLPreElement>('log-content')
 const btnCopyLog = $('btn-copy-log')
 const btnClearLog = $('btn-clear-log')
+
+// 版本号跟随打包版本（动态读取，不写死）
+void window.dshAPI.getVersion().then((v) => {
+  appVersion.textContent = `v${v}`
+})
 
 let busy = false
 
@@ -720,6 +726,28 @@ function setDonateError(msg: string): void {
   donateError.hidden = false
 }
 
+/** 支付按钮加载态：点击后禁用 + 转圈 + "正在下单…"，请求结束恢复（失败时） */
+function setMethodLoading(on: boolean, activeMethod?: 'alipay' | 'wechat'): void {
+  donateModal.querySelectorAll<HTMLButtonElement>('.method-btn').forEach((b) => {
+    if (on) {
+      if (b.dataset.method === activeMethod) {
+        b.dataset.orig = b.textContent ?? ''
+        b.textContent = '正在下单…'
+        b.classList.add('loading')
+      }
+      b.disabled = true
+    } else {
+      if (b.dataset.orig !== undefined) {
+        b.textContent = b.dataset.orig
+        delete b.dataset.orig
+      }
+      b.classList.remove('loading')
+      // alipay 保持永久禁用（维护中）；wechat 恢复可点
+      b.disabled = b.dataset.method === 'alipay'
+    }
+  })
+}
+
 async function payDonate(method: 'alipay' | 'wechat'): Promise<void> {
   if (!donateAmount) {
     setDonateError('请先选择金额')
@@ -727,30 +755,43 @@ async function payDonate(method: 'alipay' | 'wechat'): Promise<void> {
   }
   stopDonatePoll()
   donateError.hidden = true
-  const r = await window.dshAPI.donateCreateOrder(donateAmount, method)
-  if (!r.ok || !r.orderNo) {
-    setDonateError(r.error || '下单失败，请检查网络后重试')
-    return
-  }
-  donateOrderNo = r.orderNo
+  setMethodLoading(true, method)
+  try {
+    const r = await window.dshAPI.donateCreateOrder(donateAmount, method)
+    console.log('[donate] create-order result:', JSON.stringify(r))
+    // 注意：订单信息在 r.data 里（IPC 返回 { ok, data: { orderNo, paymentUrl, qrCode, amount } }）
+    if (!r.ok) {
+      setDonateError(r.error || '下单失败，请检查网络后重试')
+      return
+    }
+    const d = r.data
+    if (!d.orderNo) {
+      setDonateError('下单失败：响应缺少订单号')
+      return
+    }
+    donateOrderNo = d.orderNo
 
-  if (method === 'wechat') {
-    if (!r.qrCode) {
-      setDonateError('未获取到二维码，请稍后重试')
-      return
+    if (method === 'wechat') {
+      if (!d.qrCode) {
+        setDonateError('未获取到二维码，请稍后重试')
+        return
+      }
+      await QRCode.toCanvas(donateQr, d.qrCode, { width: 220, margin: 1, errorCorrectionLevel: 'M' })
+      showDonateStep(donateStepWechat)
+    } else {
+      if (!d.paymentUrl) {
+        setDonateError('未获取到支付链接，请稍后重试')
+        return
+      }
+      donateAlipayAmount.textContent = `支付金额：¥${d.amount ?? donateAmount}`
+      showDonateStep(donateStepAlipay)
+      await window.dshAPI.openExternal(d.paymentUrl) // 浏览器打开支付宝
     }
-    await QRCode.toCanvas(donateQr, r.qrCode, { width: 220, margin: 1, errorCorrectionLevel: 'M' })
-    showDonateStep(donateStepWechat)
-  } else {
-    if (!r.paymentUrl) {
-      setDonateError('未获取到支付链接，请稍后重试')
-      return
-    }
-    donateAlipayAmount.textContent = `支付金额：¥${r.amount ?? donateAmount}`
-    showDonateStep(donateStepAlipay)
-    await window.dshAPI.openExternal(r.paymentUrl) // 浏览器打开支付宝
+    startDonatePoll()
+  } finally {
+    // 失败时恢复按钮；成功已切换步骤（隐藏），无视觉影响
+    setMethodLoading(false)
   }
-  startDonatePoll()
 }
 
 function startDonatePoll(): void {

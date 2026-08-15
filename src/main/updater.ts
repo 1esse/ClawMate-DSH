@@ -3,13 +3,13 @@ import { autoUpdater, type UpdateInfo } from 'electron-updater'
 
 /**
  * 无感升级（复用 ClawMate 方案：electron-updater + 阿里云 OSS generic 发布）
- * 发布目录：mac 产物 → OSS .../releases/dsh/mac/，win 产物 → .../releases/dsh/win/
- * （mac/win 分目录，latest.yml 互不冲突）
+ * 发布目录：mac 产物 → OSS .../releases-dsh/mac/，win 产物 → .../releases-dsh/win/
+ * （注意：OSS 上是 releases-dsh 连字符目录，不是 releases/dsh 斜杠；mac/win 分目录 latest.yml 互不冲突）
  *
  * 更新策略：静默后台下载 → 下载完成弹提示「立即重启 / 稍后（退出时自动安装）」
  */
 
-const OSS_BASE = 'https://claw-mate.oss-cn-qingdao.aliyuncs.com/releases/dsh'
+const OSS_BASE = 'https://claw-mate.oss-cn-qingdao.aliyuncs.com/releases-dsh'
 
 let updaterStarted = false
 let manualBusy = false

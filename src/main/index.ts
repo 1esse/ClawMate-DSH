@@ -94,7 +94,7 @@ function showAboutDialog(): void {
   dialog.showMessageBox(mainWindow!, {
     type: 'info',
     title: '关于',
-    message: 'ClawMate · dsh v0.1.0',
+    message: `ClawMate · dsh v${app.getVersion()}`,
     detail:
       'ClawMate 的 dsh 桌面客户端：一键安装 / 卸载 dsh，自动启动官方 Web UI。\n\n' +
       '若系统已装 dsh（~/.dsh 存在），可直接启动使用，状态与配置共享。\n\n' +

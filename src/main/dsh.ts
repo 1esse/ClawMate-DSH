@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { delimiter } from 'node:path'
 import { DSH_PORT, DSH_URL, getPaths } from './paths'
 import { findNode, type LogFn } from './runtime'
 
@@ -29,16 +31,35 @@ async function waitForPort(timeoutMs = 150_000): Promise<boolean> {
 }
 
 /**
- * 选择启动方式：优先应用管理的 cli 入口，否则用 npx @deepseek-ai/dsh web
- * （系统已装但本应用未托管时，npx 会拉官方预构建产物到 npm 缓存启动）
+ * 选择启动方式：优先应用管理的 cli 入口，否则用 npm exec（npx 等价）拉官方包
+ * （系统已装但本应用未托管时，会拉官方预构建产物到 npm 缓存启动）
+ * 注意：一律走 findNode() 的绝对路径（node + npm-cli.js），
+ * 打包后的应用 PATH 精简（不含 node/npx 安装目录），裸 spawn 'npx' 会 ENOENT。
  */
 function pickLaunch(): { cmd: string; args: string[]; label: string } | null {
   const { dshCliEntry } = getPaths()
+  const rt = findNode()
+  if (!rt) return null
   if (existsSync(dshCliEntry)) {
-    const rt = findNode()
-    if (!rt) return null
     return { cmd: rt.nodeBin, args: [dshCliEntry, 'web'], label: `node ${rt.version}` }
   }
+  // npm-cli.js 解析成功 → node 执行 npm exec（等价 npx，规避 PATH 问题）
+  if (rt.npmCli !== 'npm') {
+    return {
+      cmd: rt.nodeBin,
+      args: [
+        rt.npmCli,
+        'exec',
+        '--yes',
+        '--registry=https://registry.npmmirror.com',
+        '--',
+        '@deepseek-ai/dsh',
+        'web'
+      ],
+      label: 'npm exec（系统缓存）'
+    }
+  }
+  // 极端兜底：npm-cli.js 解析失败才退回裸 npx（dev 环境可用）
   return {
     cmd: 'npx',
     args: [
@@ -69,8 +90,15 @@ export async function startDsh(onLog: LogFn): Promise<{ ok: boolean; pid?: numbe
   }
 
   onLog(`启动 dsh（${launch.label}）...`)
+  // 关键：把 node 所在目录注入子进程 PATH —— npm exec 派生的 dsh bin 脚本
+  // 依赖 #!/usr/bin/env node，生产环境 PATH 精简找不到 node 会 exit 127
+  const nodeDir = launch.cmd !== 'npx' ? dirname(launch.cmd) : ''
   child = spawn(launch.cmd, launch.args, {
-    env: { ...process.env, DSH_TELEMETRY_DISABLED: '1' },
+    env: {
+      ...process.env,
+      DSH_TELEMETRY_DISABLED: '1',
+      ...(nodeDir ? { PATH: `${nodeDir}${delimiter}${process.env.PATH || ''}` } : {})
+    },
     stdio: ['ignore', 'pipe', 'pipe']
   })
   child.stdout?.on('data', (d) => onLog(d.toString().trimEnd()))

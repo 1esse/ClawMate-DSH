@@ -1,8 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { createWriteStream, existsSync, mkdirSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readdirSync } from 'node:fs'
 import * as https from 'node:https'
 import type { IncomingMessage } from 'node:http'
-import { join } from 'node:path'
+import { join, dirname } from 'node:path'
 import { getPaths } from './paths'
 
 /** 便携 Node 版本（>=22.19 即可满足 dsh engines，22.x 与 Electron 34+ 内嵌一致） */
@@ -39,24 +39,43 @@ export function satisfiesDshNode(v: string): boolean {
   return false
 }
 
-/** 检测系统 node 是否可用且满足版本（返回绝对路径，避免打包后 PATH 精简导致 spawn 失败） */
+/**
+ * 检测系统 node：优先 PATH（dev），PATH 找不到时扫描常见安装目录
+ * （打包后的 app PATH 精简，不含 nvm/brew 等目录 —— 生产环境靠这里兜底）
+ */
 function detectSystemNode(): NodeRuntime | null {
   try {
-    const probe = spawnSync('node', ['-v'], { encoding: 'utf8', timeout: 8000, shell: false })
-    if (probe.status !== 0 || !probe.stdout) return null
-    const v = probe.stdout.trim()
-    if (!satisfiesDshNode(v)) return null
+    let v = ''
+    let nodeBin = ''
 
-    // 解析 node 绝对路径：mac/linux 用 which，win 用 where
-    const whichCmd = process.platform === 'win32' ? 'where' : 'which'
-    const loc = spawnSync(whichCmd, ['node'], { encoding: 'utf8', timeout: 8000, shell: false })
-    let nodeBin = 'node'
-    if (loc.status === 0 && loc.stdout) {
-      const first = loc.stdout.trim().split(/\r?\n/)[0]
-      if (first) nodeBin = first
+    // 1) PATH 探测（dev 环境）
+    const probe = spawnSync('node', ['-v'], { encoding: 'utf8', timeout: 8000, shell: false })
+    if (probe.status === 0 && probe.stdout) {
+      const ver = probe.stdout.trim()
+      if (satisfiesDshNode(ver)) {
+        v = ver
+        // 解析绝对路径：mac/linux 用 which，win 用 where
+        const whichCmd = process.platform === 'win32' ? 'where' : 'which'
+        const loc = spawnSync(whichCmd, ['node'], { encoding: 'utf8', timeout: 8000, shell: false })
+        if (loc.status === 0 && loc.stdout) {
+          const first = loc.stdout.trim().split(/\r?\n/)[0]
+          if (first) nodeBin = first
+        }
+        if (!nodeBin) nodeBin = 'node'
+      }
     }
 
-    // npm 也解析为 npm-cli.js 绝对路径（npm 命令 = `node npm-cli.js`，避免把 'npm' 当脚本参数执行）
+    // 2) PATH 探测失败 → 扫描常见安装目录（生产环境）
+    if (!nodeBin) {
+      const found = scanCommonNodePaths()
+      if (found) {
+        nodeBin = found.bin
+        v = found.version
+      }
+    }
+
+    if (!nodeBin) return null
+
     const npmCli = resolveNpmCli(nodeBin)
     return { nodeBin, npmCli, source: 'system', version: v }
   } catch {
@@ -64,8 +83,65 @@ function detectSystemNode(): NodeRuntime | null {
   }
 }
 
-/** 通过 `npm config get prefix` 定位 npm-cli.js；失败回退 'npm' 命令名 */
+/** 扫描常见 node 安装目录（nvm 各版本取最新、Homebrew、/usr/local、/usr） */
+function scanCommonNodePaths(): { bin: string; version: string } | null {
+  const candidates: string[] = []
+  // nvm：~/.nvm/versions/node/v*.*.*/bin/node，按版本从高到低
+  try {
+    const nvmDir = join(require('node:os').homedir(), '.nvm', 'versions', 'node')
+    if (existsSync(nvmDir)) {
+      const vers = readdirSync(nvmDir)
+        .filter((d) => d.startsWith('v'))
+        .sort()
+        .reverse()
+      for (const ver of vers) {
+        const b = join(nvmDir, ver, 'bin', 'node')
+        if (existsSync(b)) candidates.push(b)
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  candidates.push('/opt/homebrew/bin/node', '/usr/local/bin/node', '/usr/bin/node')
+
+  for (const c of candidates) {
+    try {
+      const r = spawnSync(c, ['-v'], { encoding: 'utf8', timeout: 8000 })
+      if (r.status === 0 && r.stdout && satisfiesDshNode(r.stdout.trim())) {
+        return { bin: c, version: r.stdout.trim() }
+      }
+    } catch {
+      /* try next */
+    }
+  }
+  return null
+}
+
+/** 定位 npm-cli.js：优先从 node 路径推导 prefix，其次 `npm config get prefix`；失败回退 'npm' 命令名 */
 function resolveNpmCli(nodeBin: string): string {
+  // 1) 从 node 可执行文件路径推导 npm 前缀
+  //    nvm: ~/.nvm/versions/node/v24.x.x/bin/node → prefix = ~/.nvm/versions/node/v24.x.x
+  //    brew/local: /opt/homebrew/bin/node → prefix = /opt/homebrew
+  if (nodeBin !== 'node' && !nodeBin.includes(' ')) {
+    const dir = dirname(nodeBin)
+    const prefixes = [
+      dirname(dir), // bin 的上级（nvm 版本目录 / brew 根目录）
+      dirname(dirname(dirname(dir))), // nvm 更深一层兜底
+      '/usr'
+    ]
+    for (const p of prefixes) {
+      try {
+        const cli =
+          process.platform === 'win32'
+            ? join(p, 'node_modules', 'npm', 'bin', 'npm-cli.js')
+            : join(p, 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')
+        if (existsSync(cli)) return cli
+      } catch {
+        /* try next */
+      }
+    }
+  }
+  // 2) 回退 `npm config get prefix`
   try {
     const r = spawnSync('npm', ['config', 'get', 'prefix'], { encoding: 'utf8', timeout: 8000, shell: false })
     if (r.status === 0 && r.stdout) {

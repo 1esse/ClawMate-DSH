@@ -1,7 +1,7 @@
 {
   "name": "clawmate-dsh-desktop",
   "productName": "ClawMate dsh",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "ClawMate 的 dsh 桌面客户端 — 一键安装 / 卸载 DeepSeek Harness，套壳官方 Web UI",
   "main": "./out/main/index.js",
   "author": "ClawMate Team",
@@ -17,7 +17,9 @@
     "smoke:uninstall": "npm run build && DSH_SMOKE_UNINSTALL=1 env -u ELECTRON_RUN_AS_NODE electron . --no-sandbox --disable-gpu",
     "postinstall": "electron-builder install-app-deps",
     "electron:build:mac": "npm run build && electron-builder --mac --publish never",
-    "electron:build:win": "npm run build && electron-builder --win --publish never"
+    "electron:build:win": "npm run build && electron-builder --win --publish never",
+    "electron:preview:mac": "npm run build && electron-builder --mac --dir --publish never --config.mac.identity=null",
+    "electron:preview:win": "npm run build && electron-builder --win --dir --publish never"
   },
   "dependencies": {
     "electron-updater": "^6.6.2",
