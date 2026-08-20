@@ -11,10 +11,11 @@ import { installDsh, uninstallDsh, isDshInstalled } from './install'
 const isDev = !app.isPackaged
 const INDEX_HTML = join(__dirname, '../renderer/index.html')
 
-/** 应用图标：开发时用 build/icon.png（项目根），打包后 electron-builder 用 build/icon.icns */
+/** 应用图标：开发时用 build/icon.png；打包后 mac 用 icon.icns、Windows 用 icon.ico（格式必须匹配平台） */
 function appIconPath(): string | null {
+  const ext = isDev ? 'png' : process.platform === 'win32' ? 'ico' : 'icns'
   const candidates = [
-    join(app.getAppPath(), 'build', isDev ? 'icon.png' : 'icon.icns'),
+    join(app.getAppPath(), 'build', `icon.${ext}`),
     join(app.getAppPath(), 'build', 'icon.png')
   ]
   for (const p of candidates) if (existsSync(p)) return p
@@ -22,6 +23,7 @@ function appIconPath(): string | null {
 }
 
 let mainWindow: BrowserWindow | null = null
+import { isQuitting, markQuitting } from './quit-flag'
 
 /** 提前计算图标路径（在 ready 前后都安全，existsSync 不依赖 app） */
 const appIcon = appIconPath()
@@ -44,17 +46,44 @@ function createWindow(): BrowserWindow {
     }
   })
 
+  // macOS 惯例：点红绿灯"关闭"= 隐藏窗口（应用与 dsh 服务继续运行），Dock 点击重新显示；
+  // 避免销毁重建导致页面丢失/白屏。真正退出（Cmd+Q/菜单退出）不受影响。
+  win.on('close', (e) => {
+    if (process.platform === 'darwin' && !isQuitting) {
+      e.preventDefault()
+      win.hide()
+    }
+  })
+
   win.webContents.setWindowOpenHandler(({ url }) => {
-    // 外部链接一律走系统浏览器，避免在应用内新开窗口
-    if (url.startsWith('http')) shell.openExternal(url)
+    // 一律拒绝新窗口/弹窗（官方 UI 进入时可能自动 window.open 公告等 → 不再弹系统浏览器）。
+    console.error(`[main] blocked window.open: ${url}`)
     return { action: 'deny' }
   })
 
   win.webContents.on('will-navigate', (e, url) => {
-    // 仅允许本地页与 dsh 官方 UI 之间的切换，其余外部跳转交给系统浏览器
+    // 仅允许本地页与 dsh 官方 UI 之间切换；外部导航阻止且不弹浏览器
     if (url.startsWith('file:') || url.startsWith(DSH_URL)) return
+    console.error(`[main] blocked navigate: ${url}`)
     e.preventDefault()
-    shell.openExternal(url)
+  })
+
+  // 白屏自愈：渲染进程崩溃/被杀 → 自动重载控制台页（不再永久白屏）
+  win.webContents.on('render-process-gone', (_e, details) => {
+    console.error('[main] renderer process gone, reason:', details.reason)
+    if (!win.isDestroyed()) {
+      const demo = process.env.DSH_SMOKE_DEMO
+      win.loadFile(INDEX_HTML, demo ? { search: `demo=${demo}` } : undefined)
+    }
+  })
+
+  // 页面加载失败：官方 UI 加载失败（dsh 服务未起/被卸载）→ 回控制台页
+  win.webContents.on('did-fail-load', (_e, code, desc, url) => {
+    if (url.startsWith(DSH_URL) && !win.isDestroyed()) {
+      console.error(`[main] load ${url} failed (${code} ${desc}), back to console`)
+      const demo = process.env.DSH_SMOKE_DEMO
+      win.loadFile(INDEX_HTML, demo ? { search: `demo=${demo}` } : undefined)
+    }
   })
 
   return win
@@ -79,7 +108,11 @@ async function autoEnterUi(): Promise<void> {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.loadURL(DSH_URL)
   }
   try {
-    if (await isDshAlive()) return go()
+    if (await isDshAlive()) {
+      // 端口活着但运行时已被卸载（进程残留）→ 不进入官方 UI，停留在控制台页，避免空白
+      if (!(await isDshInstalled())) return
+      return go()
+    }
     if (await isDshInstalled()) {
       await startDsh(() => {})
       if (await isDshAlive()) go()
@@ -225,8 +258,21 @@ if (!gotLock) {
     }
 
     app.on('activate', () => {
+      // macOS Dock 点击：窗口被隐藏 → 直接显示（保留原页面，不重建不白屏）；
+      // 若窗口确实被销毁（极端情况）→ 重建并加载控制台页
       if (BrowserWindow.getAllWindows().length === 0) {
         mainWindow = createWindow()
+        loadConsole()
+      } else {
+        const win = mainWindow!
+        win.show()
+        // 窗口停留在官方 UI 但 dsh 已停止/被卸载 → 切回控制台，避免空白页
+        const url = win.webContents.getURL()
+        if (url.startsWith(DSH_URL)) {
+          void isDshAlive().then((alive) => {
+            if (!alive && mainWindow && !mainWindow.isDestroyed()) loadConsole()
+          })
+        }
       }
     })
   })
@@ -237,6 +283,7 @@ if (!gotLock) {
   })
 
   app.on('before-quit', () => {
+    markQuitting()
     cleanupDsh()
   })
 }

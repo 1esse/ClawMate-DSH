@@ -86,23 +86,55 @@ function detectSystemNode(): NodeRuntime | null {
 /** 扫描常见 node 安装目录（nvm 各版本取最新、Homebrew、/usr/local、/usr） */
 function scanCommonNodePaths(): { bin: string; version: string } | null {
   const candidates: string[] = []
-  // nvm：~/.nvm/versions/node/v*.*.*/bin/node，按版本从高到低
-  try {
-    const nvmDir = join(require('node:os').homedir(), '.nvm', 'versions', 'node')
-    if (existsSync(nvmDir)) {
-      const vers = readdirSync(nvmDir)
-        .filter((d) => d.startsWith('v'))
-        .sort()
-        .reverse()
-      for (const ver of vers) {
-        const b = join(nvmDir, ver, 'bin', 'node')
-        if (existsSync(b)) candidates.push(b)
+
+  if (process.platform === 'win32') {
+    // Windows：Program Files / 用户级安装 / nvm-windows
+    const pf = process.env.ProgramFiles || 'C:\\Program Files'
+    const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)'
+    const appData = process.env.APPDATA || ''
+    const localAppData = process.env.LOCALAPPDATA || ''
+    candidates.push(
+      join(pf, 'nodejs', 'node.exe'),
+      join(pf86, 'nodejs', 'node.exe'),
+      join(localAppData, 'Programs', 'nodejs', 'node.exe')
+    )
+    // nvm-windows：%APPDATA%\nvm\vX.Y.Z\node.exe，取最新版本
+    if (appData) {
+      try {
+        const nvmDir = join(appData, 'nvm')
+        if (existsSync(nvmDir)) {
+          const vers = readdirSync(nvmDir)
+            .filter((d) => d.startsWith('v'))
+            .sort()
+            .reverse()
+          for (const ver of vers) {
+            const b = join(nvmDir, ver, 'node.exe')
+            if (existsSync(b)) candidates.push(b)
+          }
+        }
+      } catch {
+        /* ignore */
       }
     }
-  } catch {
-    /* ignore */
+  } else {
+    // macOS / Linux：nvm 各版本从高到低
+    try {
+      const nvmDir = join(require('node:os').homedir(), '.nvm', 'versions', 'node')
+      if (existsSync(nvmDir)) {
+        const vers = readdirSync(nvmDir)
+          .filter((d) => d.startsWith('v'))
+          .sort()
+          .reverse()
+        for (const ver of vers) {
+          const b = join(nvmDir, ver, 'bin', 'node')
+          if (existsSync(b)) candidates.push(b)
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    candidates.push('/opt/homebrew/bin/node', '/usr/local/bin/node', '/usr/bin/node')
   }
-  candidates.push('/opt/homebrew/bin/node', '/usr/local/bin/node', '/usr/bin/node')
 
   for (const c of candidates) {
     try {
@@ -124,11 +156,15 @@ function resolveNpmCli(nodeBin: string): string {
   //    brew/local: /opt/homebrew/bin/node → prefix = /opt/homebrew
   if (nodeBin !== 'node' && !nodeBin.includes(' ')) {
     const dir = dirname(nodeBin)
-    const prefixes = [
-      dirname(dir), // bin 的上级（nvm 版本目录 / brew 根目录）
-      dirname(dirname(dirname(dir))), // nvm 更深一层兜底
-      '/usr'
-    ]
+    // prefix 候选：
+    //   Windows: C:\Program Files\nodejs\node.exe → prefix = C:\Program Files\nodejs（自带 node_modules\npm）
+    //            nvm-windows: ...\nvm\v22.13.0\node.exe → prefix = ...\nvm\v22.13.0
+    //   macOS/Linux: /opt/homebrew/bin/node → prefix = /opt/homebrew（npm 在 lib/node_modules）
+    //            nvm: ~/.nvm/versions/node/v24.x.x/bin/node → prefix = ~/.nvm/versions/node/v24.x.x
+    const prefixes =
+      process.platform === 'win32'
+        ? [dir, dirname(dir)]
+        : [dirname(dir), dirname(dirname(dirname(dir))), '/usr']
     for (const p of prefixes) {
       try {
         const cli =

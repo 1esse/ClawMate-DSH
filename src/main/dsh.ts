@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { delimiter } from 'node:path'
@@ -36,12 +36,14 @@ async function waitForPort(timeoutMs = 150_000): Promise<boolean> {
  * 注意：一律走 findNode() 的绝对路径（node + npm-cli.js），
  * 打包后的应用 PATH 精简（不含 node/npx 安装目录），裸 spawn 'npx' 会 ENOENT。
  */
-function pickLaunch(): { cmd: string; args: string[]; label: string } | null {
+function pickLaunch(): { cmd: string; args: string[]; label: string; shell?: boolean } | null {
   const { dshCliEntry } = getPaths()
   const rt = findNode()
   if (!rt) return null
+  // --no-open：dsh rc.7 起 web 后会自动用系统默认浏览器打开 UI（官方提示 pass --no-open to disable）
+  // 本应用是套壳窗口，不允许它再弹系统浏览器
   if (existsSync(dshCliEntry)) {
-    return { cmd: rt.nodeBin, args: [dshCliEntry, 'web'], label: `node ${rt.version}` }
+    return { cmd: rt.nodeBin, args: [dshCliEntry, 'web', '--no-open'], label: `node ${rt.version}` }
   }
   // npm-cli.js 解析成功 → node 执行 npm exec（等价 npx，规避 PATH 问题）
   if (rt.npmCli !== 'npm') {
@@ -54,12 +56,13 @@ function pickLaunch(): { cmd: string; args: string[]; label: string } | null {
         '--registry=https://registry.npmmirror.com',
         '--',
         '@deepseek-ai/dsh',
-        'web'
+        'web',
+        '--no-open'
       ],
       label: 'npm exec（系统缓存）'
     }
   }
-  // 极端兜底：npm-cli.js 解析失败才退回裸 npx（dev 环境可用）
+  // 极端兜底：npm-cli.js 解析失败才退回裸 npx；Windows 上是 npx.cmd，需要 shell 执行
   return {
     cmd: 'npx',
     args: [
@@ -67,9 +70,11 @@ function pickLaunch(): { cmd: string; args: string[]; label: string } | null {
       '--registry',
       'https://registry.npmmirror.com',
       '@deepseek-ai/dsh',
-      'web'
+      'web',
+      '--no-open'
     ],
-    label: 'npx（系统缓存）'
+    label: 'npx（系统缓存）',
+    shell: process.platform === 'win32'
   }
 }
 
@@ -99,6 +104,9 @@ export async function startDsh(onLog: LogFn): Promise<{ ok: boolean; pid?: numbe
       DSH_TELEMETRY_DISABLED: '1',
       ...(nodeDir ? { PATH: `${nodeDir}${delimiter}${process.env.PATH || ''}` } : {})
     },
+    // 非 Windows：detached 使子进程成为进程组 leader → 停止时能整组杀（npm exec 派生的 dsh 是孙进程）
+    ...(process.platform !== 'win32' ? { detached: true } : {}),
+    ...(launch.shell ? { shell: true } : {}),
     stdio: ['ignore', 'pipe', 'pipe']
   })
   child.stdout?.on('data', (d) => onLog(d.toString().trimEnd()))
@@ -119,20 +127,39 @@ export async function startDsh(onLog: LogFn): Promise<{ ok: boolean; pid?: numbe
 let childWasStopped = false
 
 /**
- * 停止 dsh：SIGTERM → 5s 宽限 → SIGKILL
+ * 停止 dsh：整棵进程树终止（npm exec 启动的 dsh 是孙进程，只杀 child 会残留）
+ * mac/linux：进程组 SIGTERM → 5s 宽限 → SIGKILL；Windows：taskkill /T /F
  */
+function killProcessTree(pid: number, signal: 'SIGTERM' | 'SIGKILL'): void {
+  try {
+    if (process.platform === 'win32') {
+      spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' })
+    } else {
+      // detached 启动 → pid 即进程组 id，负号整组发送
+      try {
+        process.kill(-pid, signal)
+      } catch {
+        process.kill(pid, signal)
+      }
+    }
+  } catch {
+    /* 进程可能已退出 */
+  }
+}
+
 export async function stopDsh(): Promise<void> {
   if (!child) return
   childWasStopped = true
   const pid = child.pid
+  if (!pid) return
   try {
-    child.kill('SIGTERM')
+    killProcessTree(pid, 'SIGTERM')
     await Promise.race([
       new Promise<void>((r) => child!.once('exit', () => r())),
       new Promise<void>((r) => setTimeout(r, 5000))
     ])
     if (child && child.exitCode === null) {
-      child.kill('SIGKILL')
+      killProcessTree(pid, 'SIGKILL')
     }
   } catch {
     /* 进程可能已退出 */
@@ -145,12 +172,12 @@ export function onDshExited(cb: (code: number | null) => void): void {
   onExited = cb
 }
 
-/** 应用退出时清理子进程 */
+/** 应用退出时清理子进程（整棵进程树） */
 export async function cleanupDsh(): Promise<void> {
   childWasStopped = true
-  if (child) {
+  if (child && child.pid) {
     try {
-      child.kill('SIGTERM')
+      killProcessTree(child.pid, 'SIGTERM')
     } catch {
       /* noop */
     }

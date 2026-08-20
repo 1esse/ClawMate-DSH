@@ -1,0 +1,4 @@
+# ClawMate dsh-particle-background bundle patch：注册自身为 cordis 插件
+- insert:
+    - id: clawmate-particle-background
+      name: '@clawmate/dsh-particle-background'

@@ -45,9 +45,15 @@
           <div id="facts" class="facts" hidden>
             <span class="fact" id="fact-node">Node —</span>
             <span class="fact" id="fact-dsh">Harness —</span>
+            <span class="fact" id="fact-dsh-version" hidden></span>
             <span class="fact">端口 127.0.0.1:3080</span>
           </div>
           <button id="btn-primary" class="primary-btn" hidden>一键安装 DeepSeek Harness</button>
+          <div id="update-box" class="update-box" hidden>
+            <span id="update-info" class="muted"></span>
+            <button id="btn-check-update" class="link-btn" hidden>检查更新</button>
+            <button id="btn-update" class="link-btn" hidden>立即升级</button>
+          </div>
         </section>
 
         <!-- 日志面板 -->
@@ -67,10 +73,21 @@
         <button id="btn-uninstall" class="uninstall-link" hidden>卸载 DeepSeek Harness</button>
         <span class="meta">回到本页：顶部菜单「控制台 → 回到控制台」或快捷键 <span class="keys" id="keys-back"></span></span>
         <span class="footer-actions">
+          <button id="btn-plugins" class="donate-link" title="ClawMate 插件管理">插件</button>
           <button id="btn-donate" class="donate-link" title="支持一下开发者">请我喝杯咖啡 ☕</button>
           <button id="btn-version" class="version-link" title="关于 ClawMate · dsh">ClawMate · dsh <span id="app-version">v0.0.0</span></button>
         </span>
       </footer>
+    </div>
+
+    <!-- 插件管理弹窗 -->
+    <div id="plugins-modal" class="modal-mask" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="ClawMate 插件">
+        <button id="plugins-close" class="modal-close" aria-label="关闭">✕</button>
+        <h3 class="modal-title">ClawMate 插件</h3>
+        <p class="muted" style="font-size: 0.7rem">管理注入到 dsh 官方 UI 的增强插件，开关变更后重新进入官方 UI 即生效（无需重启 dsh）</p>
+        <div id="plugins-list" class="plugins-list"></div>
+      </div>
     </div>
 
     <!-- 打赏弹窗 -->

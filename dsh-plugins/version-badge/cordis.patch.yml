@@ -1,0 +1,5 @@
+# ClawMate dsh-version-badge bundle patch：注册自身为 cordis 插件
+# （声明 dsh.bundle.patch 的依赖会被 dsh 自动加入 profile 层栈 → cordis 加载 lib/index.js → client.js 进前端）
+- insert:
+    - id: clawmate-version-badge
+      name: '@clawmate/dsh-version-badge'

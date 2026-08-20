@@ -14,6 +14,14 @@ const api = {
     ipcRenderer.invoke('dsh:uninstall', removeSystemState),
   /** 启动 dsh */
   start: (): Promise<{ ok: boolean; pid?: number }> => ipcRenderer.invoke('dsh:start'),
+  /** 本地已装 dsh 版本（未安装返回 null） */
+  dshVersion: (): Promise<string | null> => ipcRenderer.invoke('dsh:version'),
+  /** 检查 dsh 是否有新版本 */
+  dshCheckUpdate: (): Promise<
+    { latest: string; current: string | null; hasUpdate: boolean } | { error: string }
+  > => ipcRenderer.invoke('dsh:check-update'),
+  /** 升级 dsh 到最新版 */
+  dshUpdate: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('dsh:update'),
   /** 停止 dsh */
   stop: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('dsh:stop'),
   /** 切换到官方 Web UI */
@@ -22,6 +30,13 @@ const api = {
   showAbout: (): Promise<void> => ipcRenderer.invoke('app:show-about'),
   /** 应用版本号（读 package.json，跟随打包版本） */
   getVersion: (): Promise<string> => ipcRenderer.invoke('app:get-version'),
+  /** ClawMate 插件：列表（共享层 @clawmate/*）、配置、开关 */
+  listClawmatePlugins: (): Promise<Array<{ name: string; description: string }>> =>
+    ipcRenderer.invoke('clawmate:list-plugins'),
+  getClawmateConfig: (): Promise<{ plugins: Record<string, boolean> }> =>
+    ipcRenderer.invoke('clawmate:get-config'),
+  setClawmatePlugin: (name: string, enabled: boolean): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('clawmate:set-plugin', name, enabled),
   /** 打赏：创建订单（amount 元，method: alipay/wechat）→ 返回二维码/支付链接 */
   donateCreateOrder: (
     amount: number,
@@ -47,6 +62,10 @@ const api = {
   /** dsh 进程意外退出通知 */
   onDshExited: (cb: (code: number | null) => void): void => {
     ipcRenderer.on('dsh:exited', (_e, code: number | null) => cb(code))
+  },
+  /** dsh 主题变化通知（修复 webContents 背景色不跟随：dsh 页面切主题时同步窗口底色，避免浅色半透明 + 固定深色 webContents 混合成灰蒙） */
+  notifyThemeChange: (isDark: boolean): void => {
+    ipcRenderer.send('app:theme-changed', isDark)
   }
 }
 

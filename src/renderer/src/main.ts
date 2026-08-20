@@ -121,19 +121,162 @@ function renderFacts(s: DshStatus): void {
         ? 'Node 系统 ✓'
         : 'Node 自动下载'
   factDsh.textContent = s.alive
-    ? 'Harness 运行中'
+    ? 'DeepSeek Harness 运行中'
     : s.installSource === 'app'
-      ? 'Harness 已安装'
+      ? 'DeepSeek Harness 已安装'
       : s.installSource === 'system'
-        ? 'Harness 已安装（系统）'
-        : 'Harness 未安装'
+        ? 'DeepSeek Harness 已安装（系统）'
+        : 'DeepSeek Harness 未安装'
 }
+
+/* ---------------- dsh 版本显示 + 检查更新 / 升级 ---------------- */
+
+const factDshVersion = $('fact-dsh-version')
+const updateBox = $('update-box')
+const updateInfo = $('update-info')
+const btnCheckUpdate = $<HTMLButtonElement>('btn-check-update')
+const btnUpdate = $<HTMLButtonElement>('btn-update')
+
+/** 刷新 dsh 版本显示（未安装则隐藏） */
+async function refreshDshVersion(): Promise<void> {
+  const v = await window.dshAPI.dshVersion()
+  factDshVersion.textContent = v ? `dsh v${v}` : ''
+  factDshVersion.hidden = !v
+  if (v) {
+    updateInfo.textContent = `DeepSeek Harness v${v}`
+    btnCheckUpdate.hidden = false
+    btnUpdate.hidden = true
+    btnUpdate.disabled = false
+    updateBox.hidden = false
+  } else {
+    updateBox.hidden = true
+  }
+}
+
+btnCheckUpdate.addEventListener('click', async () => {
+  updateInfo.textContent = '正在检查更新...'
+  btnCheckUpdate.hidden = true
+  btnUpdate.hidden = true
+  const r = await window.dshAPI.dshCheckUpdate()
+  if ('error' in r) {
+    updateInfo.textContent = r.error
+    btnCheckUpdate.hidden = false
+    return
+  }
+  if (r.hasUpdate) {
+    // 有新版时必须显示具体版本号（hero fact 区只显示当前已装版本，新版本号不重复）
+    updateInfo.textContent = `发现 dsh 新版本 v${r.latest}`
+    btnUpdate.hidden = false
+  } else {
+    // 无新版：当前版本号已在 hero fact 区显示（"dsh v..."），此处省略避免重复；未装时显示最新版本号
+    updateInfo.textContent = r.current ? 'dsh 已是最新版本' : `dsh 最新版本 v${r.latest}`
+    btnCheckUpdate.hidden = false
+  }
+})
+
+btnUpdate.addEventListener('click', async () => {
+  btnUpdate.disabled = true
+  // 升级状态：禁用主按钮 + 展开日志面板显示实时进度（避免"静止"）
+  const prevPrimaryText = btnPrimary.textContent
+  btnPrimary.disabled = true
+  btnPrimary.textContent = '正在升级 dsh，请稍候...'
+  clearLog()
+  document.getElementById('app')?.classList.add('has-log')
+  logPanel.hidden = false
+  updateInfo.textContent = '正在升级 dsh（约 200-450MB，请稍候）...'
+  try {
+    const r = await window.dshAPI.dshUpdate()
+    if (r.ok) {
+      updateInfo.textContent = '✅ 升级完成，可重新启动'
+      btnUpdate.hidden = true
+      await refreshDshVersion()
+      await refresh()
+    } else {
+      updateInfo.textContent = r.error || '升级失败'
+      btnUpdate.disabled = false
+    }
+  } finally {
+    btnPrimary.disabled = false
+    btnPrimary.textContent = prevPrimaryText
+  }
+})
+
+/* ---------------- ClawMate 插件管理（footer 入口 → 弹窗开关） ---------------- */
+
+const btnPlugins = $<HTMLButtonElement>('btn-plugins')
+const pluginsModal = $('plugins-modal')
+const pluginsClose = $<HTMLButtonElement>('plugins-close')
+const pluginsList = $('plugins-list')
+
+async function openPluginsModal(): Promise<void> {
+  // 拉取插件列表 + 当前开关状态
+  const [plugins, cfg] = await Promise.all([window.dshAPI.listClawmatePlugins(), window.dshAPI.getClawmateConfig()])
+  pluginsList.replaceChildren()
+  if (plugins.length === 0) {
+    const empty = document.createElement('p')
+    empty.className = 'muted'
+    empty.style.fontSize = '0.72rem'
+    empty.textContent = '暂无已安装的 ClawMate 插件（运行 dsh-plugins/install.mjs 安装）'
+    pluginsList.appendChild(empty)
+  }
+  for (const p of plugins) {
+    const row = document.createElement('div')
+    row.className = 'plugin-row'
+
+    const info = document.createElement('div')
+    info.className = 'plugin-info'
+    const name = document.createElement('div')
+    name.className = 'plugin-name'
+    name.textContent = p.name
+    const desc = document.createElement('div')
+    desc.className = 'plugin-desc'
+    desc.textContent = p.description || ''
+    info.append(name, desc)
+
+    const enabled = cfg.plugins[p.name] !== false // 默认开启
+    const toggle = document.createElement('button')
+    toggle.className = 'plugin-toggle' + (enabled ? ' on' : '')
+    toggle.textContent = enabled ? '已开启 ✓' : '已关闭'
+    let toggling = false
+    toggle.addEventListener('click', async () => {
+      if (toggling) return // 防止 IPC 进行中重复点击触发竞态
+      // 关键：从按钮当前实际状态派生 next，不能复用闭包里的初始 enabled，
+      // 否则第二次点击会重复算出同一个 next，导致开关卡死（必须关窗重开才恢复）
+      const next = !toggle.classList.contains('on')
+      toggling = true
+      try {
+        const r = await window.dshAPI.setClawmatePlugin(p.name, next)
+        if (r.ok) {
+          toggle.classList.toggle('on', next)
+          toggle.textContent = next ? '已开启 ✓' : '已关闭'
+        }
+      } finally {
+        toggling = false
+      }
+    })
+
+    row.append(info, toggle)
+    pluginsList.appendChild(row)
+  }
+  pluginsModal.hidden = false
+}
+
+function closePluginsModal(): void {
+  pluginsModal.hidden = true
+}
+
+btnPlugins.addEventListener('click', () => void openPluginsModal())
+pluginsClose.addEventListener('click', closePluginsModal)
+pluginsModal.addEventListener('click', (e) => {
+  if (e.target === pluginsModal) closePluginsModal() // 点击遮罩关闭
+})
 
 /* ---------------- 状态机（控制台页永不自动跳转，自动进入由主进程负责） ---------------- */
 
 async function refresh(): Promise<void> {
   const s = await window.dshAPI.status()
   renderFacts(s)
+  void refreshDshVersion()
   if (busy) return
 
   if (s.alive) {

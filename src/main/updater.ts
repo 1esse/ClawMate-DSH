@@ -1,5 +1,6 @@
 import { app, dialog, type BrowserWindow } from 'electron'
 import { autoUpdater, type UpdateInfo } from 'electron-updater'
+import { markQuitting } from './quit-flag'
 
 /**
  * 无感升级（复用 ClawMate 方案：electron-updater + 阿里云 OSS generic 发布）
@@ -44,7 +45,12 @@ export function setupAutoUpdater(getWindow: () => BrowserWindow | null): void {
         noLink: true
       })
       .then(({ response }) => {
-        if (response === 1) autoUpdater.quitAndInstall()
+        if (response === 1) {
+          // 先标记"即将退出"，否则 macOS 的 close 拦截会把窗口 hide 而不是关闭，
+          // 应用退不出 → 更新安装流程不会执行（表现为"点了没反应"）
+          markQuitting()
+          autoUpdater.quitAndInstall(false, true)
+        }
       })
   })
 
