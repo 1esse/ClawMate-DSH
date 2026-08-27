@@ -10,15 +10,91 @@
     <!-- 动态背景：粒子水波 -->
     <canvas id="particles" aria-hidden="true"></canvas>
 
+    <!-- 首屏检测全流程：检测中全屏纯动画（零按钮）→ 完成后声呐左移、操作面板右侧滑入 -->
+    <div id="detect-overlay" class="detect-overlay" hidden>
+      <!-- 左栏：声呐 + 状态文字（检测中全屏居中，完成后整体左移） -->
+      <div class="stage-left" id="stage-left">
+        <div class="sonar" id="sonar">
+          <span class="sonar-wave w1"></span>
+          <span class="sonar-wave w2"></span>
+          <span class="sonar-wave w3"></span>
+          <svg class="sonar-orbit" id="sonar-orbit" viewBox="0 0 260 260" aria-hidden="true">
+            <circle cx="130" cy="130" r="118" class="orbit-track" />
+            <circle cx="130" cy="130" r="118" class="orbit-track orbit-track-2" />
+          </svg>
+          <div class="sonar-core" id="sonar-core">
+            <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true">
+              <path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z" fill="currentColor" />
+            </svg>
+          </div>
+        </div>
+        <div class="detect-title" id="detect-title">正在探测 DeepSeek Harness</div>
+        <div class="detect-sub" id="detect-sub">正在扫描常见安装位置</div>
+      </div>
+
+      <!-- 右栏：结果面板（检测中在视口外，完成后从右侧滑入） -->
+      <div class="stage-right" id="stage-right">
+        <!-- 失败：2 个平铺选项 + 提示（检测不到 dsh 时让用户选择如何处理） -->
+        <div id="result-panel-miss" class="result-panel" hidden>
+          <div class="nd-options" id="nd-options">
+            <button id="btn-nd-notinstalled" class="nd-card">
+              <span class="nd-card-icon nd-card-icon-download">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 19h16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </span>
+              <span class="nd-card-body">
+                <span class="nd-card-title">一键安装 dsh</span>
+                <span class="nd-card-desc">由 ClawMate 安装一份托管版本到应用目录</span>
+              </span>
+              <span class="nd-card-arrow">→</span>
+            </button>
+            <button id="btn-nd-point" class="nd-card">
+              <span class="nd-card-icon nd-card-icon-reuse">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <path d="M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M18 3v4h-4M6 21v-4h4" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </span>
+              <span class="nd-card-body">
+                <span class="nd-card-title">指定已安装的 dsh 路径 <em class="nd-badge">推荐</em></span>
+                <span class="nd-card-desc">直接复用已有安装，零副本</span>
+              </span>
+              <span class="nd-card-arrow">→</span>
+            </button>
+          </div>
+          <!-- 提示：系统可能存在其他位置的 dsh——复用或自行卸载后托管安装（ClawMate 不碰用户文件） -->
+          <p class="nd-hint">
+            若系统里其实装了其他位置的 dsh，可「指定路径」直接复用；<br />
+            或先自行卸载旧 dsh，再回来「一键安装」由 ClawMate 托管。
+          </p>
+          <button id="btn-nd-rescan" class="nd-rescan">
+            <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+              <path d="M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M18 3v4h-4M6 21v-4h4" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            重新扫描
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div id="app">
       <header class="topbar">
         <div class="brand">
-          <div class="logo-wrap">
-            <img class="logo" src="./assets/icon.png" alt="ClawMate" />
-          </div>
-          <div class="brand-text">
-            <h1>ClawMate</h1>
-            <span class="badge">dsh</span>
+          <div class="brand-main">
+            <div class="logo-wrap">
+              <img class="logo" src="./assets/icon.png" alt="ClawMate" />
+            </div>
+            <div class="brand-text">
+              <h1>ClawMate</h1>
+              <span class="badge">dsh</span>
+              <!-- 当前 dsh 路径：命中时展示（应用托管 / 用户指定 / 系统路径），点击可复制 -->
+              <button id="dsh-path" class="dsh-path" hidden title="点击复制运行路径">
+                <span class="dsh-path-label">运行路径</span>
+                <span id="dsh-path-value" class="dsh-path-value"></span>
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -42,12 +118,6 @@
           </div>
           <h2 id="status-title">正在检测...</h2>
           <p id="status-desc" class="muted">正在检查 DeepSeek Harness 安装状态</p>
-          <div id="facts" class="facts" hidden>
-            <span class="fact" id="fact-node">Node —</span>
-            <span class="fact" id="fact-dsh">Harness —</span>
-            <span class="fact" id="fact-dsh-version" hidden></span>
-            <span class="fact">端口 127.0.0.1:3080</span>
-          </div>
           <button id="btn-primary" class="primary-btn" hidden>一键安装 DeepSeek Harness</button>
           <div id="update-box" class="update-box" hidden>
             <span id="update-info" class="muted"></span>
@@ -78,6 +148,39 @@
           <button id="btn-version" class="version-link" title="关于 ClawMate · dsh">ClawMate · dsh <span id="app-version">v0.0.0</span></button>
         </span>
       </footer>
+    </div>
+
+    <!-- 安装冲突提醒弹窗（选"系统尚未安装"但可能实际已装时） -->
+    <div id="install-confirm-modal" class="modal-mask" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="一键安装确认">
+        <h3 class="modal-title">确认一键安装 dsh</h3>
+        <p class="modal-desc">你选择了「系统尚未安装 dsh」，将由 ClawMate 在应用目录安装一份托管版本。</p>
+
+        <div class="confirm-warn">
+          <div class="confirm-warn-head">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path d="M12 3 2.5 20h19L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+              <path d="M12 10v4.5M12 17.5v.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+            <span>如果你<strong>实际已经安装过 dsh</strong>，请注意：</span>
+          </div>
+          <ul class="confirm-warn-list">
+            <li>会在应用目录新建一份<strong>独立副本</strong>，与原安装并存</li>
+            <li><strong>不会删除</strong>你原有的 dsh 与 ~/.dsh 数据</li>
+            <li>端口自动复用不冲突，但系统内会存在<strong>两份 dsh</strong></li>
+          </ul>
+        </div>
+
+        <div class="confirm-suggest">
+          <span class="confirm-suggest-icon">💡</span>
+          <p>若你其实已安装，建议返回选择「指定已安装的 dsh 路径」<strong>直接复用</strong>，避免多份安装。</p>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btn-install-cancel" class="link-btn">返回，重新选择</button>
+          <button id="btn-install-confirm" class="primary-btn small">仍要一键安装</button>
+        </div>
+      </div>
     </div>
 
     <!-- 插件管理弹窗 -->

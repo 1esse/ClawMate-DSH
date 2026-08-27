@@ -4,6 +4,8 @@ import type { DshStatus } from '../main/ipc'
 const api = {
   /** 获取安装/运行状态 */
   status: (): Promise<DshStatus> => ipcRenderer.invoke('dsh:status'),
+  /** 强制重新检测 dsh（失效缓存 + 重新扫描，未检测面板"重新扫描"按钮用） */
+  rescan: (): Promise<DshStatus> => ipcRenderer.invoke('dsh:rescan'),
   /** 一键安装 */
   install: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('dsh:install'),
   /** 卸载确认弹窗（原生对话框 + 可选删除 ~/.dsh 勾选框） */
@@ -24,6 +26,13 @@ const api = {
   dshUpdate: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('dsh:update'),
   /** 停止 dsh */
   stop: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('dsh:stop'),
+  /** 文件选择器：手动指定 dsh 主程序（"已装但没检测到 → 指定位置"入口） */
+  chooseDshFile: (): Promise<{ ok: boolean; path?: string }> => ipcRenderer.invoke('dsh:choose-dsh-file'),
+  /** 保存用户手动指定的 dsh 路径（校验存在 + 写设置 + 失效检测缓存） */
+  setCustomDshPath: (p: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('dsh:set-custom-path', p),
+  /** 读取当前用户指定的 dsh 路径（无则返回 null） */
+  getCustomDshPath: (): Promise<{ path: string | null }> => ipcRenderer.invoke('dsh:get-custom-path'),
   /** 切换到官方 Web UI */
   openUI: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('app:open-ui'),
   /** 弹关于对话框（含免责声明） */

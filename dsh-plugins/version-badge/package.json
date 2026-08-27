@@ -1,7 +1,7 @@
 {
   "name": "@clawmate/dsh-version-badge",
   "version": "0.1.0",
-  "description": "在 dsh web UI 右下角显示 dsh 版本徽标",
+  "description": "在 dsh 聊天框底部 meta 统计行（X 轮 · Y 步）显示 dsh 版本",
   "license": "MIT",
   "private": true,
   "type": "module",

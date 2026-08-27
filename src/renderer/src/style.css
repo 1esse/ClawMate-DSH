@@ -38,6 +38,7 @@
   --log-text: #b8c4da;
   --scrollbar-thumb: rgba(255, 255, 255, 0.14);
   --footer-meta: #5d6b85;
+
   --uninstall-color: #4b5870;
   --uninstall-hover-bg: rgba(248, 113, 113, 0.12);
 
@@ -45,6 +46,9 @@
   --particle-orange: 255, 158, 70;
   --particle-blue: 96, 122, 224;
   --particle-violet: 140, 112, 232;
+
+  /* 检测页 overlay 半透明底色：透出下层星空粒子（深色：暗蓝黑） */
+  --overlay-bg: rgba(7, 11, 20, 0.55);
 }
 
 @media (prefers-color-scheme: light) {
@@ -74,12 +78,16 @@
     --log-text: #475569;
     --scrollbar-thumb: rgba(15, 23, 42, 0.16);
     --footer-meta: #8b93a3;
+
     --uninstall-color: #a7aebb;
     --uninstall-hover-bg: rgba(220, 38, 38, 0.1);
 
     --particle-orange: 235, 120, 45;
     --particle-blue: 62, 96, 205;
     --particle-violet: 108, 84, 200;
+
+    /* 检测页 overlay 半透明底色（浅色：亮白雾状，透出星空深色点） */
+    --overlay-bg: rgba(244, 246, 251, 0.6);
   }
 }
 
@@ -156,6 +164,11 @@ main {
 }
 .brand {
   display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+.brand-main {
+  display: flex;
   align-items: center;
   gap: 0.7rem;
 }
@@ -173,6 +186,13 @@ main {
   display: block;
 }
 
+/* 角标与 ClawMate 并排（flex 同排），badge 顶部对齐形成"右上角标" */
+.brand-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 0.3rem;
+}
 .brand-text h1 {
   font-size: 0.95rem;
   font-weight: 700;
@@ -183,16 +203,67 @@ main {
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
+/* dsh 角标：注册商标式渐变小字，与 ClawMate 标题渐变同源呼应；无边框无衬底弱化标签感 */
 .badge {
-  display: inline-block;
-  margin-top: 0.18rem;
-  font-size: 0.62rem;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.5rem;
+  font-weight: 800;
+  line-height: 1;
+  background: linear-gradient(135deg, var(--primary), #b9ccff, var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0.3rem 0.08rem 0.06rem;
+  margin-top: 0.02rem;
+  margin-left: 0.08rem;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+/* 顶栏 dsh 路径：品牌文字下方一行内嵌文本（非胶囊），命中时展示，点击复制。路径过长省略 + tooltip 看全 */
+.dsh-path {
+  display: flex;
+  align-items: center;
+  flex-basis: 100%;
+  max-width: 26rem;
+  padding: 0;
+  margin: 0;
+  margin-top: 0.44rem;
+  font-size: 0.64rem;
   color: var(--muted);
-  background: var(--chips-bg);
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  padding: 0.06rem 0.56rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: color 0.2s;
   letter-spacing: 0.2px;
+  text-align: left;
+}
+.dsh-path:hover {
+  color: var(--primary);
+}
+.dsh-path .dsh-path-label {
+  color: var(--muted);
+  margin-right: 0.3rem;
+  flex-shrink: 0;
+  opacity: 0.72;
+}
+.dsh-path .dsh-path-value {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  color: var(--fact-blue, #b9ccff);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 21rem;
+}
+.dsh-path.copied .dsh-path-value {
+  color: var(--fact-green, #6ee7b7);
+}
+/* [hidden] 覆盖 */
+.dsh-path[hidden] {
+  display: none;
 }
 
 /* ---------------- 状态卡（无边框玻璃，视觉一体化） ---------------- */
@@ -289,28 +360,8 @@ main {
   }
 }
 
-/* 环境信息胶囊 */
-.facts {
-  display: flex;
-  gap: 0.56rem;
-  margin-top: 1rem;
-  flex-wrap: wrap;
-  justify-content: center;
-  animation: fade-up 0.5s 0.2s ease both;
-}
-.fact {
-  font-size: 0.64rem;
-  color: var(--muted);
-  background: var(--chips-bg);
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  padding: 0.16rem 0.67rem;
-  transition: border-color 0.2s, color 0.2s;
-}
-.fact:hover {
-  border-color: rgba(91, 140, 255, 0.4);
-  color: var(--primary);
-}
+/* 环境信息标签：已随「未安装/运行中」合并进副标题，整段移除。
+   标签区删除后不再需要 .facts / .fact / #fact-* 状态色。 */
 
 /* ---------------- 主按钮（渐变 + 流光扫过） ---------------- */
 .primary-btn {
@@ -331,7 +382,7 @@ main {
   animation: fade-up 0.5s 0.26s ease both;
   transition: transform 0.14s ease, box-shadow 0.25s ease, filter 0.2s ease;
 }
-/* 流光扫过 */
+/* 流光扫过（用 transform 平移，GPU 合成，跨平台不卡顿） */
 .primary-btn::before {
   content: '';
   position: absolute;
@@ -345,10 +396,10 @@ main {
 @keyframes shimmer {
   0%,
   60% {
-    left: -80%;
+    transform: translateX(0);
   }
   100% {
-    left: 130%;
+    transform: translateX(350%);
   }
 }
 .primary-btn:hover {
@@ -543,9 +594,6 @@ main {
 }
 #app.has-log #status-desc {
   font-size: 0.7rem;
-}
-#app.has-log .facts {
-  margin-top: 0.55rem;
 }
 #app.has-log .primary-btn {
   margin-top: 0.85rem;
@@ -779,6 +827,10 @@ main {
   margin-top: 0.9rem;
   font-size: 0.72rem;
 }
+/* 同 .facts：display:flex 会覆盖 hidden 属性的默认 display:none，显式声明 [hidden] 才能用 JS 隐藏 */
+.update-box[hidden] {
+  display: none;
+}
 .update-box .link-btn {
   padding: 0.15rem 0.5rem;
   border: 1px solid var(--glass-border);
@@ -849,3 +901,556 @@ main {
   border-color: rgba(91, 140, 255, 0.5);
   background: rgba(91, 140, 255, 0.12);
 }
+
+/* ============================================================
+   首屏检测全流程：声呐环扫描（结果即动画，单页零割裂）
+   - 动画只用 transform/opacity（GPU 合成，mac/win/linux 表现一致）
+   - backdrop-filter 仅静态装饰，不做动画依赖
+   ============================================================ */
+.detect-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden; /* 全屏检测页：永不滚动，内容靠布局自适应 */
+  /* 半透明深色氛围（不透明度不遮死下层）：露出全局 #particles 星空的星星点缀 */
+  background:
+    radial-gradient(circle at 50% 42%, rgba(91, 140, 255, 0.09), transparent 55%),
+    radial-gradient(circle at 50% 58%, rgba(139, 92, 246, 0.05), transparent 48%),
+    var(--overlay-bg);
+  transition: opacity 0.45s ease;
+}
+/* 关键：.detect-overlay 显式 display:flex 会覆盖 hidden 属性的默认 display:none，
+   必须显式声明 [hidden] 才能用 JS 的 el.hidden=true 真正隐藏（否则雷达页永远关不掉） */
+.detect-overlay[hidden],
+.result-panel[hidden],
+.stage-left[hidden],
+.stage-right[hidden],
+.nd-options[hidden],
+.sonar[hidden] {
+  display: none;
+}
+.detect-overlay.fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------------- 左右分屏舞台：左=声呐（检测中全屏居中），右=结果面板（完成后滑入） ---------------- */
+.detect-overlay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.stage-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+  will-change: transform;
+}
+/* 检测中：左栏全屏居中（声呐大），右栏在视口外不可见、无按钮 */
+.stage-right {
+  position: absolute;
+  right: -42%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(21rem, 38vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: right 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease 0.1s;
+  will-change: right, opacity;
+}
+/* 检测完成：声呐左移让位，右栏从右侧滑入 */
+.detect-overlay.has-result .stage-left {
+  transform: translateX(min(-30%, -12rem));
+}
+.detect-overlay.has-result .stage-right {
+  right: min(12%, 6rem);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ---------------- 声呐环 ---------------- */
+.sonar {
+  position: relative;
+  width: min(19rem, 62vh, 90vw); /* 检测时：占满可用空间，全屏氛围 */
+  height: min(19rem, 62vh, 90vw);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* 结果阶段：声呐整体左移（由 stage-left transform 驱动），尺寸自然适配 */
+.detect-overlay.has-result .sonar {
+  width: min(14rem, 42vh, 46vw);
+  height: min(14rem, 42vh, 46vw);
+}
+.detect-overlay.has-result .sonar-wave {
+  opacity: 0;
+  animation: none;
+}
+.detect-overlay.has-result .orbit-track {
+  animation: none; /* 结果定格 */
+}
+
+/* 扩散波纹（三波交错，覆盖更广营造全屏探测感） */
+.sonar-wave {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(91, 140, 255, 0.4);
+  animation: sonar-wave 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+.sonar-wave.w2 { animation-delay: 0.87s; }
+.sonar-wave.w3 { animation-delay: 1.73s; }
+@keyframes sonar-wave {
+  0% { transform: scale(0.62); opacity: 0.9; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+
+/* 轨道环（双环：虚线内环旋转） */
+.sonar-orbit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.orbit-track {
+  fill: none;
+  stroke: rgba(139, 92, 246, 0.35);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 7;
+  transform-origin: 130px 130px;
+  animation: orbit-spin 22s linear infinite;
+}
+.orbit-track-2 {
+  stroke: rgba(91, 140, 255, 0.16);
+  stroke-width: 1;
+  stroke-dasharray: 1 4;
+  animation-duration: 14s;
+  animation-direction: reverse;
+}
+@keyframes orbit-spin { to { transform: rotate(360deg); } }
+
+/* 环上检测节点（JS 动态生成）：待检/扫描中/命中/未中 */
+.sonar-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.28rem;
+  transition: opacity 0.3s ease;
+}
+.sonar-node .node-dot {
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 50%;
+  background: rgba(147, 161, 187, 0.55);
+  border: 1.5px solid rgba(147, 161, 187, 0.7);
+  transition: all 0.35s ease;
+}
+.sonar-node .node-label {
+  font-size: 0.58rem;
+  color: var(--footer-meta);
+  white-space: nowrap;
+  max-width: 6.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.3s ease;
+}
+/* 扫描中：蓝色脉冲 */
+.sonar-node.scanning .node-dot {
+  background: rgba(91, 140, 255, 0.9);
+  border-color: var(--primary);
+  box-shadow: 0 0 0.6rem rgba(91, 140, 255, 0.8);
+  animation: node-pulse 0.7s ease-in-out infinite;
+}
+.sonar-node.scanning .node-label { color: var(--primary); }
+@keyframes node-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: 0.6; }
+}
+/* 命中：绿色发光 */
+.sonar-node.hit .node-dot {
+  background: var(--success);
+  border-color: var(--success);
+  box-shadow: 0 0 0.8rem rgba(52, 211, 153, 0.9);
+  animation: node-hit 1.6s ease-out infinite;
+}
+.sonar-node.hit .node-label { color: var(--success); }
+@keyframes node-hit {
+  0% { box-shadow: 0 0 0.8rem rgba(52, 211, 153, 0.9); }
+  50% { box-shadow: 0 0 0.4rem rgba(52, 211, 153, 0.5); }
+  100% { box-shadow: 0 0 0.8rem rgba(52, 211, 153, 0.9); }
+}
+/* 未中：暗红熄灭 */
+.sonar-node.miss .node-dot {
+  background: rgba(248, 113, 113, 0.35);
+  border-color: rgba(248, 113, 113, 0.55);
+}
+.sonar-node.miss .node-label { color: var(--footer-meta); }
+
+/* 中心核心：闪电，状态通过颜色表达（扫描=紫 / 成功=绿 / 失败=红） */
+.sonar-core {
+  position: absolute;
+  width: 4.6rem;
+  height: 4.6rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  background: radial-gradient(circle at 32% 28%, rgba(139, 92, 246, 0.3), rgba(139, 92, 246, 0.06) 70%);
+  border: 1.5px solid rgba(139, 92, 246, 0.45);
+  filter: drop-shadow(0 0 1rem rgba(139, 92, 246, 0.55));
+  animation: core-breathe 2.2s ease-in-out infinite;
+  transition: background 0.5s ease, border-color 0.5s ease, color 0.5s ease, filter 0.5s ease;
+}
+@keyframes core-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+.sonar-core.ok {
+  color: var(--success);
+  background: radial-gradient(circle at 32% 28%, rgba(52, 211, 153, 0.28), rgba(52, 211, 153, 0.05) 70%);
+  border-color: rgba(52, 211, 153, 0.5);
+  filter: drop-shadow(0 0 1.1rem rgba(52, 211, 153, 0.65));
+  animation: core-ok 2s ease-out infinite;
+}
+@keyframes core-ok {
+  0% { box-shadow: 0 0 0.6rem rgba(52, 211, 153, 0.35); }
+  50% { box-shadow: 0 0 1.4rem rgba(52, 211, 153, 0.55); }
+  100% { box-shadow: 0 0 0.6rem rgba(52, 211, 153, 0.35); }
+}
+.sonar-core.miss {
+  color: var(--danger);
+  background: radial-gradient(circle at 32% 28%, rgba(248, 113, 113, 0.26), rgba(248, 113, 113, 0.05) 70%);
+  border-color: rgba(248, 113, 113, 0.5);
+  filter: drop-shadow(0 0 1rem rgba(248, 113, 113, 0.6));
+  animation: core-miss 1.6s ease-out infinite;
+}
+@keyframes core-miss {
+  0% { box-shadow: 0 0 0.5rem rgba(248, 113, 113, 0.3); }
+  50% { box-shadow: 0 0 1.2rem rgba(248, 113, 113, 0.5); }
+  100% { box-shadow: 0 0 0.5rem rgba(248, 113, 113, 0.3); }
+}
+
+.detect-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: 0.02em;
+  transition: font-size 0.4s ease;
+}
+.detect-overlay.has-result .detect-title {
+  font-size: 0.95rem;
+}
+.detect-sub {
+  font-size: 0.72rem;
+  color: var(--muted);
+  max-width: 24rem;
+  text-align: center;
+  line-height: 1.6;
+}
+
+/* ---------------- 结果面板（右栏内，滑入后展示） ---------------- */
+.result-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+  animation: result-enter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes result-enter {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.result-info {
+  font-size: 0.74rem;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.6;
+}
+.result-panel .primary-btn {
+  margin-top: 0.4rem;
+  width: 100%;
+  animation: fade-up 0.5s 0.1s ease both;
+}
+
+/* ============================================================
+   就地决策卡片流（在检测全屏内展开，不切页面）
+   ============================================================ */
+.nd-options {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.62rem;
+}
+/* 选项展开/收起过渡 */
+.nd-options.nd-leave { animation: nd-collapse 0.15s ease forwards; }
+.nd-options.nd-enter { animation: nd-expand 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes nd-expand {
+  from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes nd-collapse {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-6px) scale(0.985); }
+}
+.nd-sub { margin-top: 0.1rem; }
+
+/* 大卡片选项：图标 + 标题 + 描述 + 箭头 */
+.nd-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 0.85rem;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.22s ease, transform 0.2s ease, box-shadow 0.22s ease, background 0.22s ease;
+}
+@media (prefers-color-scheme: light) {
+  .nd-card {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.5));
+  }
+}
+.nd-card:hover {
+  border-color: rgba(139, 92, 246, 0.55);
+  background: rgba(139, 92, 246, 0.08);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.16);
+}
+.nd-card:active {
+  transform: translateY(0) scale(0.99);
+}
+.nd-card-icon {
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.7rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.nd-card-icon-download { color: var(--primary); background: rgba(91, 140, 255, 0.13); }
+.nd-card-icon-locate { color: var(--accent); background: rgba(139, 92, 246, 0.13); }
+.nd-card-icon-reuse { color: var(--success); background: rgba(52, 211, 153, 0.13); }
+.nd-card-icon-reinstall { color: var(--cyan); background: rgba(34, 211, 238, 0.12); }
+.nd-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+}
+.nd-card-title {
+  font-size: 0.83rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.nd-card-desc {
+  font-size: 0.66rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.nd-badge {
+  font-style: normal;
+  font-size: 0.56rem;
+  font-weight: 600;
+  color: var(--success);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.1);
+  border-radius: 999px;
+  padding: 0.05rem 0.45rem;
+  margin-left: 0.3rem;
+  vertical-align: 0.08rem;
+}
+.nd-card-arrow {
+  flex-shrink: 0;
+  font-size: 1rem;
+  color: var(--footer-meta);
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+.nd-card:hover .nd-card-arrow {
+  transform: translateX(3px);
+  color: var(--primary);
+}
+.nd-back { align-self: flex-start; margin-top: 0.15rem; }
+/* 提示文案：系统可能存在其他位置的 dsh */
+.nd-hint {
+  width: 100%;
+  margin: 0.4rem 0 0;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.64rem;
+  line-height: 1.7;
+  color: var(--muted);
+  background: var(--chips-bg);
+  border: 1px dashed var(--glass-border);
+  border-radius: 0.6rem;
+  text-align: center;
+}
+/* 子选项面包屑导航（替代突兀的独立返回按钮）：层级提示 + 返回合一 */
+.nd-sub-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.2rem 0.1rem;
+}
+.nd-sub-head .nd-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.66rem;
+  color: var(--muted);
+  border-radius: 0.45rem;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.nd-sub-head .nd-back:hover {
+  background: var(--link-hover-bg);
+  color: var(--primary);
+}
+.nd-sub-title {
+  font-size: 0.66rem;
+  color: var(--footer-meta);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 重新扫描：低调小按钮 */
+.nd-rescan {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.85rem;
+  background: none;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.66rem;
+  padding: 0.28rem 0.8rem;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.nd-rescan:hover {
+  color: var(--primary);
+  border-color: rgba(91, 140, 255, 0.45);
+  background: rgba(91, 140, 255, 0.08);
+}
+.nd-rescan svg { transition: transform 0.45s ease; }
+.nd-rescan:hover svg { transform: rotate(180deg); }
+
+/* 安装冲突提醒弹窗（结构化布局：标题 → 说明 → 警告框 → 建议 → 按钮） */
+.modal-desc {
+  font-size: 0.74rem;
+  line-height: 1.7;
+  color: var(--muted);
+  text-align: left;
+  margin: 0.1rem 0 0.9rem;
+}
+.confirm-warn {
+  margin: 0 0 0.7rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid rgba(255, 158, 70, 0.4);
+  border-radius: 0.7rem;
+  background: rgba(255, 158, 70, 0.07);
+  color: var(--text);
+  text-align: left;
+}
+.confirm-warn-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+.confirm-warn-head svg {
+  flex-shrink: 0;
+  color: var(--danger);
+}
+.confirm-warn-list {
+  margin: 0.45rem 0 0;
+  padding-left: 1.35rem;
+  font-size: 0.7rem;
+  line-height: 1.85;
+  color: var(--muted);
+}
+.confirm-warn strong { color: var(--text); }
+.confirm-suggest {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid rgba(91, 140, 255, 0.3);
+  border-radius: 0.6rem;
+  background: rgba(91, 140, 255, 0.06);
+  text-align: left;
+}
+.confirm-suggest-icon {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+.confirm-suggest p {
+  margin: 0;
+  font-size: 0.7rem;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.confirm-suggest strong { color: var(--primary); }
+/* 弹窗底部按钮：左右对称胶囊（左=次级描边 / 右=主渐变），同高垂直居中 */
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+.modal-actions .primary-btn.small,
+.modal-actions .link-btn {
+  width: auto;
+  height: 2.3rem;
+  padding: 0 1.15rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.65rem;
+}
+/* 左：次级按钮（描边 + 底色，悬停提亮） */
+.modal-actions .link-btn {
+  border: 1px solid var(--glass-border);
+  background: var(--chips-bg);
+  color: var(--muted);
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+.modal-actions .link-btn:hover {
+  border-color: rgba(91, 140, 255, 0.45);
+  color: var(--primary);
+  background: rgba(91, 140, 255, 0.08);
+}
+/* 右：主按钮（渐变，覆盖全局 width:100% 与 margin-top） */
+.modal-actions .primary-btn.small {
+  margin-top: 0;
+  animation: none; /* 弹窗内不需要入场动画，避免与弹窗自身动画叠加 */
+}
+

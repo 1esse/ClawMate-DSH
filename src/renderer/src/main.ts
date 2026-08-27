@@ -6,6 +6,13 @@ interface DshStatus {
   nodeReady: boolean
   nodeSource: 'system' | 'portable' | null
   installSource: 'app' | 'system' | 'none'
+  /** dsh 检测细节：命中来源 + 命中路径 + 扫描过的全部候选（带存在性，供检测动画逐项点亮） */
+  detection?: {
+    kind: 'custom' | 'app' | 'path' | null
+    path: string | null
+    shell: boolean
+    candidates: Array<{ label: string; path: string; exists: boolean }>
+  }
 }
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T
@@ -17,9 +24,6 @@ const iconCheck = $('icon-check')
 const iconError = $('icon-error')
 const statusTitle = $('status-title')
 const statusDesc = $('status-desc')
-const factsBox = $('facts')
-const factNode = $('fact-node')
-const factDsh = $('fact-dsh')
 const btnPrimary = $<HTMLButtonElement>('btn-primary')
 const btnUninstall = $<HTMLButtonElement>('btn-uninstall')
 const btnVersion = $<HTMLButtonElement>('btn-version')
@@ -28,6 +32,31 @@ const logPanel = $('log-panel')
 const logContent = $<HTMLPreElement>('log-content')
 const btnCopyLog = $('btn-copy-log')
 const btnClearLog = $('btn-clear-log')
+
+// 首屏检测全流程（声呐环扫描 → 节点即结果 → 核心变色 → 就地决策）
+const detectOverlay = $('detect-overlay')
+const sonar = $('sonar')
+const sonarCore = $('sonar-core')
+const detectTitle = $('detect-title')
+const detectSub = $('detect-sub')
+const resultPanelMiss = $('result-panel-miss')
+const ndOptions = $('nd-options')
+const btnNdNotInstalled = $<HTMLButtonElement>('btn-nd-notinstalled')
+const btnNdPoint = $<HTMLButtonElement>('btn-nd-point')
+const btnNdRescan = $<HTMLButtonElement>('btn-nd-rescan')
+const installConfirmModal = $('install-confirm-modal')
+const btnInstallCancel = $<HTMLButtonElement>('btn-install-cancel')
+const btnInstallConfirm = $<HTMLButtonElement>('btn-install-confirm')
+
+/** 主控制台 DOM（检测页显示时隐藏，避免半透明 overlay 下两层叠加） */
+const appEl = document.getElementById('app')
+
+/** 控制主控制台显隐：检测页=隐藏（只剩雷达页 + 星星），回到主控台=显示 */
+function setAppVisible(visible: boolean): void {
+  if (!appEl) return
+  appEl.style.display = visible ? '' : 'none'
+  appEl.style.visibility = visible ? '' : 'hidden'
+}
 
 // 版本号跟随打包版本（动态读取，不写死）
 void window.dshAPI.getVersion().then((v) => {
@@ -113,35 +142,58 @@ function copyLog(): void {
 }
 
 function renderFacts(s: DshStatus): void {
-  factsBox.hidden = false
-  factNode.textContent =
-    s.nodeSource === 'portable'
-      ? 'Node 内置 ✓'
-      : s.nodeSource === 'system'
-        ? 'Node 系统 ✓'
-        : 'Node 自动下载'
-  factDsh.textContent = s.alive
-    ? 'DeepSeek Harness 运行中'
-    : s.installSource === 'app'
-      ? 'DeepSeek Harness 已安装'
-      : s.installSource === 'system'
-        ? 'DeepSeek Harness 已安装（系统）'
-        : 'DeepSeek Harness 未安装'
+  // 兜底：busy（安装/卸载/启动/升级中）时不暴露任何半成品状态（路径/端口）
+  if (busy) {
+    resetFactsForBusy()
+    return
+  }
+  // 标签区已移除：端口信息统一由 refresh() 的副标题承载；这里只更新顶栏路径
+  renderDshPath(s)
+}
+
+/** 顶栏 dsh 路径：命中时展示（应用托管 / 用户指定 / 系统），未命中隐藏；tooltip 显示完整路径 */
+function renderDshPath(s: DshStatus): void {
+  const path = s.detection?.path
+  if (!path) {
+    dshPathBtn.hidden = true
+    return
+  }
+  dshPathBtn.hidden = false
+  dshPathBtn.title = `点击复制路径\n${path}`
+  dshPathValue.textContent = path
+}
+
+/**
+ * 长任务（安装/卸载/启动）进行中调用：facts 区不暴露任何「已命中 / 版本号 / 运行中」。
+ * 否则 npm 装到一半解压出 package.json / 命中 bin.js / 端口有响应时，界面会误报 dsh 已就绪。
+ * 任务完成后由 renderFacts / refreshDshVersion 负责恢复真实状态。
+ */
+function resetFactsForBusy(): void {
+  // 标签区已移除，无 factsBox/factDshVersion 可藏；只藏顶栏路径 + 底部版本区
+  dshPathBtn.hidden = true
+  updateBox.hidden = true
 }
 
 /* ---------------- dsh 版本显示 + 检查更新 / 升级 ---------------- */
 
-const factDshVersion = $('fact-dsh-version')
 const updateBox = $('update-box')
 const updateInfo = $('update-info')
 const btnCheckUpdate = $<HTMLButtonElement>('btn-check-update')
 const btnUpdate = $<HTMLButtonElement>('btn-update')
 
+// 顶栏 dsh 路径标签
+const dshPathBtn = $<HTMLButtonElement>('dsh-path')
+const dshPathValue = $('dsh-path-value')
+
 /** 刷新 dsh 版本显示（未安装则隐藏） */
 async function refreshDshVersion(): Promise<void> {
+  // busy（安装/卸载/启动/升级中）：隐藏版本区，避免 npm 解压半成品的
+  // package.json 被读出版本号、误画成"DeepSeek Harness v0.1.1-rc.2（已就绪）"。
+  if (busy) {
+    updateBox.hidden = true
+    return
+  }
   const v = await window.dshAPI.dshVersion()
-  factDshVersion.textContent = v ? `dsh v${v}` : ''
-  factDshVersion.hidden = !v
   if (v) {
     updateInfo.textContent = `DeepSeek Harness v${v}`
     btnCheckUpdate.hidden = false
@@ -175,11 +227,14 @@ btnCheckUpdate.addEventListener('click', async () => {
 })
 
 btnUpdate.addEventListener('click', async () => {
+  if (busy) return
+  setBusy(true)
   btnUpdate.disabled = true
   // 升级状态：禁用主按钮 + 展开日志面板显示实时进度（避免"静止"）
   const prevPrimaryText = btnPrimary.textContent
   btnPrimary.disabled = true
   btnPrimary.textContent = '正在升级 dsh，请稍候...'
+  resetFactsForBusy() // 升级中隐藏 facts（解压半成品会误报已就绪/版本号）
   clearLog()
   document.getElementById('app')?.classList.add('has-log')
   logPanel.hidden = false
@@ -189,13 +244,14 @@ btnUpdate.addEventListener('click', async () => {
     if (r.ok) {
       updateInfo.textContent = '✅ 升级完成，可重新启动'
       btnUpdate.hidden = true
-      await refreshDshVersion()
-      await refresh()
     } else {
       updateInfo.textContent = r.error || '升级失败'
       btnUpdate.disabled = false
     }
   } finally {
+    setBusy(false)
+    await refreshDshVersion()
+    await refresh()
     btnPrimary.disabled = false
     btnPrimary.textContent = prevPrimaryText
   }
@@ -275,12 +331,18 @@ pluginsModal.addEventListener('click', (e) => {
 
 async function refresh(): Promise<void> {
   const s = await window.dshAPI.status()
+  // busy（安装/卸载/启动进行中）：不重绘 facts，也不查版本——npm 装到一半命中的 bin.js/package.json/
+  // 端口响应会误导用户以为 dsh 已就绪。直接隐藏 facts 区，等任务完成再显示真实状态。
+  if (busy) {
+    resetFactsForBusy()
+    return
+  }
   renderFacts(s)
   void refreshDshVersion()
-  if (busy) return
 
   if (s.alive) {
-    setStatus('DeepSeek Harness 运行中', '服务已在运行', 'ok')
+    // 副标题直接展示运行端口（替代原"服务已在运行"，去掉标签区后信息收敛为一处）
+    setStatus('DeepSeek Harness 运行中', '端口 127.0.0.1:3080', 'ok')
     setPrimary({ label: '进入 DeepSeek Harness', onClick: () => window.dshAPI.openUI() })
     setUninstallVisible(true)
     return
@@ -297,15 +359,23 @@ async function refresh(): Promise<void> {
     setUninstallVisible(true)
     return
   }
-  setStatus('尚未安装 DeepSeek Harness', '一键安装 DeepSeek Harness，完成后自动进入', 'idle')
-  setPrimary({ label: '一键安装 DeepSeek Harness', onClick: doInstall })
+  setStatus('尚未安装 DeepSeek Harness', '未检测到可用的 dsh，点击下方按钮重新检测', 'idle')
+  setPrimary({ label: '重新检测 DeepSeek Harness', onClick: () => void runDetection() })
   setUninstallVisible(false)
 }
 
+/* 统一 busy 管理：安装/卸载/启动进行中阻止并发操作（重复点击无效） */
+function setBusy(b: boolean): void {
+  busy = b
+}
+
 async function autoStart(): Promise<void> {
+  setBusy(true)
+  resetFactsForBusy()
   setStatus('正在启动 DeepSeek Harness', '启动本地服务中...', 'loading')
   setPrimary(null)
   const r = await window.dshAPI.start()
+  setBusy(false)
   if (r.ok) {
     setStatus('启动成功', '正在进入界面...', 'ok')
     setPrimary(null)
@@ -328,12 +398,13 @@ async function enterHarness(): Promise<void> {
 
 async function doInstall(): Promise<void> {
   if (busy) return
-  busy = true
+  setBusy(true)
+  resetFactsForBusy() // 安装中让 facts 区隐藏（dsh:status 会因解压半成品的 bin.js/package.json 误报"已就绪"）
   clearLog()
   setStatus('正在安装 DeepSeek Harness', '首次安装需下载依赖，可能需要几分钟', 'loading')
   setPrimary(null)
   const r = await window.dshAPI.install()
-  busy = false
+  setBusy(false)
   if (r.ok) {
     // 安装完成：停在控制台页，不自动进入（让用户看到返回快捷键提示）
     const s = await window.dshAPI.status()
@@ -342,6 +413,7 @@ async function doInstall(): Promise<void> {
     setPrimary({ label: '进入 DeepSeek Harness', onClick: enterHarness })
     setUninstallVisible(true)
   } else {
+    resetFactsForBusy() // 失败：不显示"已就绪"，facts 区保持隐藏
     setStatus('安装失败', '请查看下方日志，可点复制反馈', 'err')
     setPrimary({ label: '一键安装 DeepSeek Harness', onClick: doInstall })
     setUninstallVisible(false)
@@ -354,17 +426,19 @@ async function doUninstall(): Promise<void> {
   if (!confirmed) return
 
   busy = true
+  setBusy(true)
+  resetFactsForBusy() // 卸载中让 facts 区隐藏（删除中途 status() 可能读到半删除状态，误导"已安装"）
   clearLog()
   setStatus('正在卸载 DeepSeek Harness', removeSystemState ? '清理应用安装与系统状态...' : '清理应用安装...', 'loading')
   setPrimary(null)
   const r = await window.dshAPI.uninstall(removeSystemState)
-  busy = false
+  setBusy(false)
   const s2 = await window.dshAPI.status()
-  renderFacts(s2)
   if (r.ok) {
+    renderFacts(s2)
     if (s2.installSource === 'none') {
-      setStatus('已卸载 DeepSeek Harness', '可以随时重新一键安装', 'ok')
-      setPrimary({ label: '一键安装 DeepSeek Harness', onClick: doInstall })
+      setStatus('已卸载 DeepSeek Harness', '可重新检测并安装', 'ok')
+      setPrimary({ label: '重新检测 DeepSeek Harness', onClick: () => void runDetection() })
       setUninstallVisible(false)
     } else {
       setStatus('已卸载应用部分', '系统 Harness 数据（~/.dsh）仍保留，可再次卸载并勾选彻底清理', 'ok')
@@ -378,10 +452,195 @@ async function doUninstall(): Promise<void> {
   }
 }
 
+/* ---------------- 首屏检测全流程（声呐环：节点即结果，单页零割裂） ---------------- */
+
+const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
+/** 路径摘要：取最后两段（如 .../@deepseek-ai/dsh），避免长路径撑爆节点标签 */
+function shortPath(p: string): string {
+  const parts = p.split(/[\\/]/).filter(Boolean)
+  const tail = parts.slice(-2).join('/')
+  return tail ? `…/${tail}` : p
+}
+
+/**
+ * 在声呐环上生成检测节点（极坐标均分，结果即动画）：
+ * 每个检测位置 = 环上一个光点 + 标签，扫描时逐一点亮（命中绿 / 未中红）。
+ * 节点用百分比定位（相对 .sonar 容器），随声呐缩放自动跟随（结果阶段声呐收缩不脱轨）。
+ */
+function renderSonarNodes(steps: Array<{ label: string; path: string; exists: boolean }>): HTMLElement[] {
+  // 清理旧节点
+  for (const old of sonar.querySelectorAll('.sonar-node')) old.remove()
+  const nodes: HTMLElement[] = []
+  const n = steps.length
+  if (n === 0) return nodes
+  // viewBox 260x260，圆心 130/130，半径 118 → 转百分比
+  const R = 118 / 260
+  const cx = 130 / 260
+  const cy = 130 / 260
+  const esc = (s: string): string =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  steps.forEach((st, i) => {
+    // 首节点放正上方，其余顺时针均分
+    const angle = ((i / n) * 360 - 90) * (Math.PI / 180)
+    const x = (cx + R * Math.cos(angle)) * 100
+    const y = (cy + R * Math.sin(angle)) * 100
+    const node = document.createElement('div')
+    node.className = 'sonar-node'
+    node.style.left = `${x}%`
+    node.style.top = `${y}%`
+    node.title = st.path
+    node.innerHTML = `
+      <span class="node-dot"></span>
+      <span class="node-label">${esc(st.label)}</span>`
+    sonar.appendChild(node)
+    nodes.push(node)
+  })
+  return nodes
+}
+
+/** 声呐环扫描：节点逐一点亮（扫描中 → 命中绿 / 未中红），返回是否命中 */
+async function playSonarScan(steps: Array<{ label: string; path: string; exists: boolean }>): Promise<boolean> {
+  const nodes = renderSonarNodes(steps)
+  let anyHit = false
+  for (let i = 0; i < nodes.length; i++) {
+    nodes[i].classList.add('scanning')
+    await delay(300) // 每节点扫描节奏
+    nodes[i].classList.remove('scanning')
+    nodes[i].classList.add(steps[i].exists ? 'hit' : 'miss')
+    if (steps[i].exists) anyHit = true
+    await delay(140) // 状态定格感
+  }
+  return anyHit
+}
+
+/** 结果面板展示：检测未命中 → 红核 + 右侧滑入 2 个选项（成功路径直达主页面，不调用本函数） */
+function showResultMiss(): void {
+  // 核心变红
+  sonarCore.classList.remove('ok', 'miss')
+  sonarCore.classList.add('miss')
+  // 声呐左移让位（面板出现后防内容挤出视口）
+  detectOverlay.classList.add('has-result')
+  // 只展示失败面板（成功面板已删除——成功直达主页面）
+  resultPanelMiss.hidden = false
+  ndOptions.hidden = false
+}
+
+/** 首屏：声呐环扫描 → 节点即结果 → 核心变色 → 就地决策（全程单页） */
+async function runDetection(force = false): Promise<void> {
+  detectOverlay.hidden = false
+  detectOverlay.classList.remove('fade-out')
+  // 检测页背景：纯星星点缀（无螃蟹聚合），露出下层星空粒子
+  applyParticleMode('stars')
+  // 隐藏主控制台：避免半透明 overlay 下两层叠加（雷达页 + 主控台内容）
+  setAppVisible(false)
+  // 复位状态
+  detectOverlay.classList.remove('has-result') // 声呐回到全屏大尺寸
+  sonarCore.classList.remove('ok', 'miss')
+  resultPanelMiss.hidden = true
+  detectTitle.textContent = '正在探测 DeepSeek Harness'
+  detectSub.textContent = '正在扫描常见安装位置'
+  // 先拿到真实检测结果（含全部扫描位置 + 命中与否），动画基于真实数据播放
+  const s = force ? await window.dshAPI.rescan() : await window.dshAPI.status()
+  const steps = s.detection?.candidates ?? []
+  detectSub.textContent = `扫描 ${steps.length} 个常见安装位置`
+  // 动画至少展示 1.4s（让"检测中"有仪式感），同时节点逐一点亮真实扫描结果
+  const hit = await playSonarScan(steps)
+  await delay(400)
+
+  if (hit) {
+    // 成功：不展示结果面板，直接进入主控制页（粒子页）——雷达扫完即达
+    closeDetectOverlay()
+    void refresh()
+  } else {
+    // 失败：核心变红 + 右侧滑入 2 个平铺选项（不切页面）
+    detectTitle.textContent = '没有找到 dsh'
+    detectSub.textContent = steps.length > 0 ? `已扫描 ${steps.length} 处，均未命中。请选择你的实际情况：` : '自动扫描未命中。请选择你的实际情况：'
+    showResultMiss()
+  }
+}
+
+/** 关闭检测 overlay（进入主页面就绪态）。immediate=true 时不等淡出动画立即隐藏（安装/启动等需要立刻切走的场景） */
+function closeDetectOverlay(immediate = false): void {
+  // 回到主控制台：恢复螃蟹聚合背景 + 显示主控台
+  applyParticleMode('crab')
+  if (immediate) {
+    setAppVisible(true) // 立即切回主控台（安装/复用需立刻可见）
+    detectOverlay.hidden = true
+    detectOverlay.classList.remove('fade-out')
+    return
+  }
+  // 淡出动画（0.45s）：等 overlay 完全隐藏后再显示主控台，避免两层短暂叠加
+  detectOverlay.classList.add('fade-out')
+  setTimeout(() => {
+    detectOverlay.hidden = true
+    detectOverlay.classList.remove('fade-out')
+    setAppVisible(true)
+  }, 450)
+}
+
+/** 重新扫描：强制失效检测缓存重扫（用户可能刚手动装了 dsh / 改了 PATH） */
+btnNdRescan.addEventListener('click', () => {
+  void runDetection(true)
+})
+
+/** 选项 A：一键安装 → 先弹冲突提醒（声明未安装但可能实际已装），确认后再装 */
+btnNdNotInstalled.addEventListener('click', () => {
+  installConfirmModal.hidden = false
+})
+btnInstallCancel.addEventListener('click', () => {
+  installConfirmModal.hidden = true
+})
+btnInstallConfirm.addEventListener('click', () => {
+  installConfirmModal.hidden = true
+  // 确认安装：立即关闭检测全屏（不等淡出动画，避免安装中 overlay 若隐若现"闪回"），
+  // 进入主页面安装流程（日志面板可见）
+  closeDetectOverlay(true)
+  void doInstall()
+})
+
+/** 选项 B：指定已安装的 dsh 路径 → 校验 → 持久化 → 直接复用（零副本）→ 直达主页面 */
+async function chooseAndReuse(): Promise<void> {
+  const r = await window.dshAPI.chooseDshFile()
+  if (!r.ok || !r.path) return
+  const s = await window.dshAPI.setCustomDshPath(r.path)
+  if (!s.ok) {
+    detectSub.textContent = s.error || '无法使用该路径，请重试'
+    return
+  }
+  // 复探：检测现在应优先用指定路径，命中即视为已装
+  const st = await window.dshAPI.status()
+  if (st.installed) {
+    // 复用成功：立即关闭雷达页，直接进入主控制页（粒子页），不展示额外按钮
+    closeDetectOverlay(true)
+    void refresh()
+  } else {
+    detectSub.textContent = '该文件不是有效的 dsh，请重新选择主程序（CLI 入口）'
+  }
+}
+btnNdPoint.addEventListener('click', () => void chooseAndReuse())
+
 /* ---------------- 事件绑定 ---------------- */
 
 btnUninstall.addEventListener('click', doUninstall)
 btnVersion.addEventListener('click', () => window.dshAPI.showAbout())
+
+// 顶栏 dsh 路径：点击复制，复制成功短暂变绿提示
+dshPathBtn.addEventListener('click', async () => {
+  const path = dshPathValue.textContent
+  if (!path) return
+  try {
+    await navigator.clipboard.writeText(path)
+    dshPathBtn.classList.add('copied')
+    dshPathBtn.title = '已复制路径'
+    setTimeout(() => {
+      dshPathBtn.classList.remove('copied')
+      dshPathBtn.title = `点击复制路径\n${path}`
+    }, 1500)
+  } catch {
+    dshPathBtn.title = '复制失败，请手动复制'
+  }
+})
 
 // 快捷键提示与顶部菜单一致，按平台区分：
 // - macOS：系统符号键帽 ⇧⌘H（与菜单显示一致）
@@ -454,6 +713,10 @@ let csize = 0
 
 const SHAPE_N = 400 // 螃蟹形状粒子数（只采橙色蟹身，400 粒保证轮廓清晰）
 const AMBIENT_N = 48 // 背景杂散粒子数
+const STARS_N = 210 // 检测页「星星点缀」散点粒子数（无螃蟹，纯星空）
+
+/** 粒子模式：'crab'=主控制台（螃蟹聚合 + 杂散点）；'stars'=检测页（纯星星点缀，无螃蟹） */
+let particleMode: 'crab' | 'stars' = 'crab'
 
 /* ---------------- 水面网格（water ripple：波沿轨迹扩散，非固定圆形） ---------------- */
 
@@ -683,6 +946,31 @@ function resizeParticles(): void {
 function buildParticles(): void {
   const fs = rootFs() / 16 // 粒子大小随窗口缩放
   const list: Particle[] = []
+  // 检测页「星星点缀」模式：不做螃蟹聚合，纯散点全屏分布（星星多、更疏朗）
+  if (particleMode === 'stars') {
+    for (let i = 0; i < STARS_N; i++) {
+      const tx = Math.random() * pW
+      const ty = Math.random() * pH
+      list.push({
+        x: tx + (Math.random() - 0.5) * 80,
+        y: ty + (Math.random() - 0.5) * 80,
+        vx: 0,
+        vy: 0,
+        r: (0.6 + Math.random() * 1.1) * fs,
+        alpha: 0.28 + Math.random() * 0.42,
+        twinkle: Math.random() * Math.PI * 2,
+        orange: false,
+        violet: Math.random() < 0.35,
+        isShape: false,
+        sx: tx / pW,
+        sy: ty / pH,
+        tx,
+        ty
+      })
+    }
+    particles = list
+    return
+  }
   // 形状粒子（目标 = 螃蟹采样点映射到显示区域，包围盒中心对齐）；初始随机散布，打开后动画聚合
   if (shapeReady && shapePoints.length > 0) {
     const step = shapePoints.length / SHAPE_N
@@ -729,6 +1017,13 @@ function buildParticles(): void {
     })
   }
   particles = list
+}
+
+/** 切换粒子模式：'crab'=主控台螃蟹聚合；'stars'=检测页纯星星点缀。模式变更时重建粒子（散点重新随机分布） */
+function applyParticleMode(mode: 'crab' | 'stars'): void {
+  if (particleMode === mode) return
+  particleMode = mode
+  if (pW > 0) buildParticles() // 已初始化则立即重建，否则由 resizeParticles 首帧构建
 }
 
 /** 鼠标轨迹尾迹：仅在移动时注入扰动（静止无持续圆形波源） */
@@ -979,14 +1274,15 @@ btnDonateBack2.addEventListener('click', () => {
 // 演示模式：?demo=<phase> 跳过检测直接渲染某个状态（仅用于截图/演示）
 const demoPhase = new URLSearchParams(location.search).get('demo')
 const demoStatus = (phase: string): DshStatus | null => {
+  const base = { nodeReady: true, nodeSource: 'system' as const }
   if (phase === 'not-installed')
-    return { installed: false, alive: false, nodeReady: true, nodeSource: 'system', installSource: 'none' }
+    return { installed: false, alive: false, ...base, installSource: 'none' }
   if (phase === 'installed-app')
-    return { installed: true, alive: false, nodeReady: true, nodeSource: 'system', installSource: 'app' }
+    return { installed: true, alive: false, ...base, installSource: 'app' }
   if (phase === 'installed-system')
-    return { installed: true, alive: false, nodeReady: true, nodeSource: 'system', installSource: 'system' }
+    return { installed: true, alive: false, ...base, installSource: 'system' }
   if (phase === 'running')
-    return { installed: true, alive: true, nodeReady: true, nodeSource: 'system', installSource: 'system' }
+    return { installed: true, alive: true, ...base, installSource: 'system' }
   return null
 }
 
@@ -994,8 +1290,8 @@ const ds = demoPhase ? demoStatus(demoPhase) : null
 if (ds) {
   renderFacts(ds)
   if (demoPhase === 'not-installed') {
-    setStatus('尚未安装 DeepSeek Harness', '一键安装 DeepSeek Harness，完成后自动进入', 'idle')
-    setPrimary({ label: '一键安装 DeepSeek Harness', onClick: doInstall })
+    setStatus('尚未安装 DeepSeek Harness', '未检测到可用的 dsh，点击下方按钮重新检测', 'idle')
+    setPrimary({ label: '重新检测 DeepSeek Harness', onClick: () => void runDetection() })
     setUninstallVisible(false)
   } else if (demoPhase === 'installed-app' || demoPhase === 'installed-system') {
     setStatus(
@@ -1006,12 +1302,63 @@ if (ds) {
     setPrimary({ label: '启动 DeepSeek Harness', onClick: autoStart })
     setUninstallVisible(true)
   } else if (demoPhase === 'running') {
-    setStatus('DeepSeek Harness 运行中', '服务已在运行', 'ok')
+    setStatus('DeepSeek Harness 运行中', '端口 127.0.0.1:3080', 'ok')
     setPrimary({ label: '进入 DeepSeek Harness', onClick: () => window.dshAPI.openUI() })
     setUninstallVisible(true)
   }
+} else if (demoPhase === 'detect') {
+  // 演示检测动画：模拟声呐环扫描 + 未命中 → 红核 + 就地展开选择卡片（无需真实环境）
+  detectOverlay.hidden = false
+  detectOverlay.classList.remove('fade-out')
+  detectOverlay.classList.remove('has-result')
+  sonarCore.classList.remove('ok', 'miss')
+  resultPanelMiss.hidden = true
+  detectTitle.textContent = '正在探测 DeepSeek Harness'
+  detectSub.textContent = '正在扫描常见安装位置'
+  applyParticleMode('stars') // demo 检测页同样纯星星背景
+  setAppVisible(false) // demo 检测页同样隐藏主控台，避免两层叠加
+  void (async () => {
+    await playSonarScan([
+      { label: '应用托管', path: '/Library/Application Support/ClawMate dsh/dsh-runtime/node_modules/@deepseek-ai/dsh/lib/bin.js', exists: false },
+      { label: 'PATH 全局', path: '/usr/local/bin/dsh', exists: false },
+      { label: 'npm 全局', path: '/usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js', exists: false },
+      { label: '~/.dsh 自管', path: '/Users/me/.dsh/profiles/node_modules/@deepseek-ai/dsh/lib/bin.js', exists: false }
+    ])
+    await delay(400)
+    detectTitle.textContent = '没有找到 dsh'
+    detectSub.textContent = '已扫描 4 处，均未命中。请选择你的实际情况：'
+    showResultMiss()
+  })()
+} else if (demoPhase === 'detect-ok') {
+  // 演示检测成功：模拟命中 → 绿核定格 → 关闭 overlay（真实流程直达主控制页）
+  detectOverlay.hidden = false
+  detectOverlay.classList.remove('fade-out')
+  detectOverlay.classList.remove('has-result')
+  sonarCore.classList.remove('ok', 'miss')
+  resultPanelMiss.hidden = true
+  detectTitle.textContent = '正在探测 DeepSeek Harness'
+  detectSub.textContent = '正在扫描常见安装位置'
+  applyParticleMode('stars') // demo 检测页同样纯星星背景
+  setAppVisible(false) // demo 检测页同样隐藏主控台，避免两层叠加
+  void (async () => {
+    await playSonarScan([
+      { label: '应用托管', path: '/Library/Application Support/ClawMate dsh/dsh-runtime/node_modules/@deepseek-ai/dsh/lib/bin.js', exists: false },
+      { label: 'PATH 全局', path: '/usr/local/bin/dsh', exists: false },
+      { label: '~/.dsh 自管', path: '/Users/me/.dsh/profiles/node_modules/@deepseek-ai/dsh/lib/bin.js', exists: true }
+    ])
+    await delay(400)
+    // 绿核定格（表示命中）→ 模拟关闭 overlay 直达主页面
+    sonarCore.classList.add('ok')
+    detectTitle.textContent = '已找到 DeepSeek Harness · 即将进入'
+    detectSub.textContent = '来源：~/.dsh 自管 · bin.js'
+    await delay(900)
+    closeDetectOverlay()
+    setStatus('已检测到 DeepSeek Harness', '已进入控制台，可启动服务', 'idle')
+    setPrimary({ label: '启动 DeepSeek Harness', onClick: autoStart })
+    setUninstallVisible(true)
+  })()
 } else {
   setStatus('正在检测环境', '正在检查 DeepSeek Harness 安装状态', 'loading')
   setPrimary(null)
-  refresh()
+  void runDetection()
 }

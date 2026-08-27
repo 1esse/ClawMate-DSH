@@ -5,8 +5,8 @@ import type { IncomingMessage } from 'node:http'
 import { join, dirname } from 'node:path'
 import { getPaths } from './paths'
 
-/** 便携 Node 版本（>=22.19 即可满足 dsh engines，22.x 与 Electron 34+ 内嵌一致） */
-export const NODE_VERSION = '22.22.2'
+/** 便携 Node 版本（>=22.19 即可满足 dsh engines；选 24.x LTS 为官方未来提高 engines 留余量，且满足 >=24 分档） */
+export const NODE_VERSION = '24.3.0'
 
 export interface NodeRuntime {
   /** node 可执行文件绝对路径 */

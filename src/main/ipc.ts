@@ -2,13 +2,22 @@ import { ipcMain, dialog, shell, app, type BrowserWindow } from 'electron'
 import {
   installDsh,
   uninstallDsh,
-  isDshInstalled,
-  getInstallSource,
   getInstalledDshVersion,
   checkDshUpdate,
   updateDsh
 } from './install'
-import { startDsh, stopDsh, isDshAlive, onDshExited } from './dsh'
+import {
+  startDsh,
+  stopDsh,
+  isDshAlive,
+  onDshExited,
+  detectDshInstallationCached,
+  invalidateDshDetection,
+  setCustomDshPath,
+  getCustomDshPath
+} from './dsh'
+import type { DshDetection } from './dsh'
+import { ensureClawmatePlugins } from './plugin-bootstrap'
 import { findNode } from './runtime'
 import { DSH_URL, DSH_STATE_DIR } from './paths'
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
@@ -21,8 +30,10 @@ export interface DshStatus {
   alive: boolean
   nodeReady: boolean
   nodeSource: 'system' | 'portable' | null
-  /** 'app' = 应用管理的安装到 userData；'system' = 系统已有（~/.dsh）；'none' = 都没 */
+  /** 'app' = 应用管理的安装到 userData；'system' = 系统已有（~/.dsh 目录残留不算，须找得到 CLI）；'none' = 都没 */
   installSource: 'app' | 'system' | 'none'
+  /** dsh 检测细节：命中来源 + 命中路径 + 扫描过的全部候选路径（未找到时用于界面/日志展示） */
+  detection?: DshDetection
 }
 
 export interface IpcCallbacks {
@@ -35,24 +46,91 @@ export interface IpcCallbacks {
 export function registerIpc(getWindow: () => BrowserWindow | null, callbacks: IpcCallbacks = {}): void {
   const { onUnexpectedExit, onShowAbout } = callbacks
   const send = (win: BrowserWindow | null, channel: string, ...args: unknown[]) => {
-    win?.webContents.send(channel, ...args)
+    // 防护：主窗口/渲染进程已被销毁时（应用退出流程中常见），webContents.send 会抛
+    // TypeError: Object has been destroyed 并冒出错误框；跳过即可
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return
+    win.webContents.send(channel, ...args)
   }
 
   ipcMain.handle('dsh:status', async (): Promise<DshStatus> => {
+    const win = getWindow()
     const rt = findNode()
+    // 检测时把扫描路径打进日志框（需求：检测范围对用户可见）；
+    // detectDshInstallation 内部会 onLog 输出"命中 / 未找到（已尝试: 路径1 ; 路径2）"
+    const det = detectDshInstallationCached((line) => send(win, 'dsh:log', line))
     return {
-      installed: await isDshInstalled(),
+      installed: det.path !== null,
       alive: await isDshAlive(),
       nodeReady: rt !== null,
       nodeSource: rt?.source ?? null,
-      installSource: await getInstallSource()
+      installSource: det.kind === 'app' ? 'app' : det.path ? 'system' : 'none',
+      detection: { kind: det.kind, path: det.path, shell: det.shell, candidates: det.candidates }
     }
   })
+
+  // 强制重新检测（失效 60s 缓存 + 重新扫描）："未检测到 → 重新扫描"按钮用
+  ipcMain.handle('dsh:rescan', async (): Promise<DshStatus> => {
+    invalidateDshDetection()
+    const win = getWindow()
+    const rt = findNode()
+    const det = detectDshInstallationCached((line) => send(win, 'dsh:log', line))
+    return {
+      installed: det.path !== null,
+      alive: await isDshAlive(),
+      nodeReady: rt !== null,
+      nodeSource: rt?.source ?? null,
+      installSource: det.kind === 'app' ? 'app' : det.path ? 'system' : 'none',
+      detection: { kind: det.kind, path: det.path, shell: det.shell, candidates: det.candidates }
+    }
+  })
+
+  // 文件选择器：让用户手动指定 dsh 主程序（"已装但没检测到 → 指定位置直接复用"入口）
+  // 后缀覆盖常见入口：mac 的 bin.js（npm 全局默认入口）、cli.js；win 的 .cmd/.exe/.bat
+  ipcMain.handle('dsh:choose-dsh-file', async (): Promise<{ ok: boolean; path?: string }> => {
+    const win = getWindow()
+    if (!win) return { ok: false }
+    const r = await dialog.showOpenDialog(win, {
+      title: '指定 dsh 主程序（CLI 入口）',
+      properties: ['openFile'],
+      filters:
+        process.platform === 'win32'
+          ? [
+              { name: 'dsh 命令', extensions: ['cmd', 'exe', 'bat'] },
+              { name: '所有文件', extensions: ['*'] }
+            ]
+          : [
+              { name: 'dsh 脚本', extensions: ['js', 'mjs', 'cjs', 'dsh'] },
+              { name: '所有文件', extensions: ['*'] }
+            ]
+    })
+    if (r.canceled || r.filePaths.length === 0) return { ok: false }
+    return { ok: true, path: r.filePaths[0] }
+  })
+
+  // 保存用户手动指定的 dsh 路径（校验存在 + 写设置 + 失效检测缓存，下次检测优先用）
+  ipcMain.handle('dsh:set-custom-path', async (_e, p: unknown): Promise<{ ok: boolean; error?: string }> => {
+    if (typeof p !== 'string' || !p) return { ok: false, error: '路径无效' }
+    if (!existsSync(p)) return { ok: false, error: '该路径不存在' }
+    const ok = setCustomDshPath(p)
+    return ok ? { ok: true } : { ok: false, error: '无法保存该路径' }
+  })
+
+  ipcMain.handle('dsh:get-custom-path', async (): Promise<{ path: string | null }> => ({ path: getCustomDshPath() }))
 
   ipcMain.handle('dsh:install', async (event): Promise<{ ok: boolean; error?: string }> => {
     const win = getWindow()
     const log = (line: string) => send(win, 'dsh:log', line)
-    return installDsh(log)
+    const r = await installDsh(log)
+    invalidateDshDetection()
+    // 安装完成即注入 ClawMate 插件（dsh 重建共享层会清掉实体，重装后必须补）
+    if (r.ok) {
+      try {
+        await ensureClawmatePlugins(log)
+      } catch {
+        /* 注入失败不阻塞安装结果 */
+      }
+    }
+    return r
   })
 
   // 卸载确认：原生对话框 + 可选"连 ~/.dsh 一起删"勾选框（不勾则只卸载服务/应用安装）
@@ -82,6 +160,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null, callbacks: Ip
     const win = getWindow()
     const log = (line: string) => send(win, 'dsh:log', line)
     const ok = await uninstallDsh(log, Boolean(removeSystemState))
+    invalidateDshDetection()
     return ok ? { ok } : { ok, error: '卸载失败' }
   })
 
@@ -106,11 +185,19 @@ export function registerIpc(getWindow: () => BrowserWindow | null, callbacks: Ip
     }
   )
 
-  // 升级 dsh 到最新版（复用安装流程）
+  // 升级 dsh 到最新版（复用安装流程）；升级也会重建共享层 → 完成后重新注入 ClawMate 插件
   ipcMain.handle('dsh:update', async (event): Promise<{ ok: boolean; error?: string }> => {
     const win = getWindow()
     const log = (line: string) => send(win, 'dsh:log', line)
     const r = await updateDsh(log)
+    invalidateDshDetection()
+    if (r.ok) {
+      try {
+        await ensureClawmatePlugins(log)
+      } catch {
+        /* 注入失败不阻塞升级结果 */
+      }
+    }
     return r.ok ? { ok: true } : { ok: false, error: r.error || '升级失败' }
   })
 
@@ -183,6 +270,12 @@ export function registerIpc(getWindow: () => BrowserWindow | null, callbacks: Ip
   }
 
   ipcMain.handle('clawmate:list-plugins', async (): Promise<Array<{ name: string; description: string }>> => {
+    // 打开插件管理时先保障插件存在（dsh 升级/重装会清掉共享层 @clawmate 实体，自动补装）
+    try {
+      await ensureClawmatePlugins(() => {})
+    } catch {
+      /* 补装失败不阻塞列表 */
+    }
     return listClawmatePlugins()
   })
   ipcMain.handle('clawmate:get-config', async (): Promise<{ plugins: ClawmatePluginMap }> => {
