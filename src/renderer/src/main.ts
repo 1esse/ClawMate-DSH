@@ -47,6 +47,10 @@ const btnNdRescan = $<HTMLButtonElement>('btn-nd-rescan')
 const installConfirmModal = $('install-confirm-modal')
 const btnInstallCancel = $<HTMLButtonElement>('btn-install-cancel')
 const btnInstallConfirm = $<HTMLButtonElement>('btn-install-confirm')
+const specifyPathModal = $('specify-path-modal')
+const specifyPathDesc = $<HTMLElement>('specify-path-desc')
+const btnSpecifyCancel = $<HTMLButtonElement>('btn-specify-cancel')
+const btnSpecifyConfirm = $<HTMLButtonElement>('btn-specify-confirm')
 
 /** 主控制台 DOM（检测页显示时隐藏，避免半透明 overlay 下两层叠加） */
 const appEl = document.getElementById('app')
@@ -264,6 +268,57 @@ const pluginsModal = $('plugins-modal')
 const pluginsClose = $<HTMLButtonElement>('plugins-close')
 const pluginsList = $('plugins-list')
 
+// pnpm 基础设施状态（插件管理弹窗内）
+const pnpmDot = $<HTMLElement>('pnpm-dot')
+const pnpmText = $<HTMLElement>('pnpm-text')
+const pnpmAction = $<HTMLElement>('pnpm-action')
+const btnInstallPnpm = $<HTMLButtonElement>('btn-install-pnpm')
+
+/** 刷新 pnpm 状态：检测命中 → 显示版本；未命中 → 显示一键安装引导 */
+async function refreshPnpmState(): Promise<void> {
+  pnpmDot.className = 'pnpm-dot pnpm-dot-loading'
+  pnpmText.textContent = '正在检测 pnpm...'
+  pnpmAction.hidden = true
+  try {
+    const info = await window.dshAPI.checkPnpm()
+    if (info.found) {
+      pnpmDot.className = 'pnpm-dot pnpm-dot-ok'
+      pnpmText.textContent = `已检测到 pnpm v${info.version}（PATH）`
+      pnpmAction.hidden = true
+    } else {
+      pnpmDot.className = 'pnpm-dot pnpm-dot-miss'
+      pnpmText.textContent = '未检测到 pnpm'
+      pnpmAction.hidden = false
+    }
+  } catch {
+    pnpmDot.className = 'pnpm-dot pnpm-dot-miss'
+    pnpmText.textContent = '检测 pnpm 失败'
+    pnpmAction.hidden = false
+  }
+}
+
+/** 一键全局安装 pnpm（npm i -g pnpm，走托管 node/npm，镜像回退） */
+async function doInstallPnpm(): Promise<void> {
+  if (btnInstallPnpm.disabled) return
+  btnInstallPnpm.disabled = true
+  const prev = btnInstallPnpm.textContent
+  btnInstallPnpm.textContent = '正在安装 pnpm...'
+  try {
+    const r = await window.dshAPI.installPnpm()
+    if (r.ok) {
+      btnInstallPnpm.textContent = '✅ 安装成功'
+    } else {
+      btnInstallPnpm.textContent = '安装失败，请稍后重试'
+    }
+    await refreshPnpmState()
+  } finally {
+    btnInstallPnpm.disabled = false
+    btnInstallPnpm.textContent = prev
+  }
+}
+
+btnInstallPnpm.addEventListener('click', () => void doInstallPnpm())
+
 async function openPluginsModal(): Promise<void> {
   // 拉取插件列表 + 当前开关状态
   const [plugins, cfg] = await Promise.all([window.dshAPI.listClawmatePlugins(), window.dshAPI.getClawmateConfig()])
@@ -315,6 +370,8 @@ async function openPluginsModal(): Promise<void> {
     pluginsList.appendChild(row)
   }
   pluginsModal.hidden = false
+  // 检测 pnpm 基础设施状态（装第三方插件需要）
+  void refreshPnpmState()
 }
 
 function closePluginsModal(): void {
@@ -584,7 +641,7 @@ btnNdRescan.addEventListener('click', () => {
   void runDetection(true)
 })
 
-/** 选项 A：一键安装 → 先弹冲突提醒（声明未安装但可能实际已装），确认后再装 */
+/** 选项 A：一键安装 → 确认弹窗（中性说明），确认后再装 */
 btnNdNotInstalled.addEventListener('click', () => {
   installConfirmModal.hidden = false
 })
@@ -597,6 +654,38 @@ btnInstallConfirm.addEventListener('click', () => {
   // 进入主页面安装流程（日志面板可见）
   closeDetectOverlay(true)
   void doInstall()
+})
+
+/** 点「指定已安装的 dsh 路径」→ 先弹介绍窗，确认后再打开文件选择器 */
+btnNdPoint.addEventListener('click', () => {
+  fillSpecifyPathDesc()
+  specifyPathModal.hidden = false
+})
+
+/** 按当前平台填充 dsh 入口参考（第一行平台说明，第二行路径块）
+ * 注：源码 clone + pnpm build 后，three 平台 CLI 入口统一为 apps/cli/lib/bin.js（tsdown 打包产物，带 shebang），
+ *     Windows 无 bin.cmd 结尾的文件；bin.cmd 只是 npm 全局装的 shim（那个场景 PATH 分支已覆盖）。 */
+function fillSpecifyPathDesc(): void {
+  const ua = navigator.userAgent
+  let desc = ''
+  if (ua.includes('Windows')) {
+    desc =
+      '<strong>Windows</strong> 常为：<br />' +
+      '<strong>deepseek-harness\\apps\\cli\\lib\\bin.js</strong>'
+  } else {
+    desc =
+      '<strong>macOS / Linux</strong> 常为：<br />' +
+      '<strong>deepseek-harness/apps/cli/lib/bin.js</strong>'
+  }
+  specifyPathDesc.innerHTML = desc
+}
+
+btnSpecifyCancel.addEventListener('click', () => {
+  specifyPathModal.hidden = true
+})
+btnSpecifyConfirm.addEventListener('click', () => {
+  specifyPathModal.hidden = true
+  void chooseAndReuse()
 })
 
 /** 选项 B：指定已安装的 dsh 路径 → 校验 → 持久化 → 直接复用（零副本）→ 直达主页面 */
@@ -618,7 +707,6 @@ async function chooseAndReuse(): Promise<void> {
     detectSub.textContent = '该文件不是有效的 dsh，请重新选择主程序（CLI 入口）'
   }
 }
-btnNdPoint.addEventListener('click', () => void chooseAndReuse())
 
 /* ---------------- 事件绑定 ---------------- */
 

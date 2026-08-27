@@ -1,7 +1,7 @@
 {
   "name": "clawmate-dsh-desktop",
   "productName": "ClawMate dsh",
-  "version": "0.1.12",
+  "version": "0.1.14",
   "description": "ClawMate 的 dsh 桌面客户端 — 一键安装 / 卸载 DeepSeek Harness，套壳官方 Web UI",
   "main": "./out/main/index.js",
   "author": "ClawMate Team",
@@ -24,7 +24,8 @@
   "dependencies": {
     "electron-updater": "^6.6.2",
     "qrcode": "^1.5.4",
-    "semver": "^7.8.5"
+    "semver": "^7.8.5",
+    "shell-path": "^3.1.0"
   },
   "devDependencies": {
     "@types/node": "^26.2.0",

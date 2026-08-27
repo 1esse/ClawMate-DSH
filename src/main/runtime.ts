@@ -161,10 +161,12 @@ function resolveNpmCli(nodeBin: string): string {
     //            nvm-windows: ...\nvm\v22.13.0\node.exe → prefix = ...\nvm\v22.13.0
     //   macOS/Linux: /opt/homebrew/bin/node → prefix = /opt/homebrew（npm 在 lib/node_modules）
     //            nvm: ~/.nvm/versions/node/v24.x.x/bin/node → prefix = ~/.nvm/versions/node/v24.x.x
+    // 注意不要加更深的 dirname 候选：实测 brew/usr/nvm 布局下 dirname^3 会把 prefix 推到
+    // / 或 ~/.nvm/versions，npm 的 node_modules/npm 不在那儿，永远命中不了。dirname(dir) 才对。
     const prefixes =
       process.platform === 'win32'
         ? [dir, dirname(dir)]
-        : [dirname(dir), dirname(dirname(dirname(dir))), '/usr']
+        : [dirname(dir), '/usr']
     for (const p of prefixes) {
       try {
         const cli =

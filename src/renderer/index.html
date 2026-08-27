@@ -150,35 +150,33 @@
       </footer>
     </div>
 
-    <!-- 安装冲突提醒弹窗（选"系统尚未安装"但可能实际已装时） -->
+    <!-- 一键安装确认弹窗（中性说明，非警告样式） -->
     <div id="install-confirm-modal" class="modal-mask" hidden>
       <div class="modal-card" role="dialog" aria-modal="true" aria-label="一键安装确认">
-        <h3 class="modal-title">确认一键安装 dsh</h3>
-        <p class="modal-desc">你选择了「系统尚未安装 dsh」，将由 ClawMate 在应用目录安装一份托管版本。</p>
-
-        <div class="confirm-warn">
-          <div class="confirm-warn-head">
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path d="M12 3 2.5 20h19L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-              <path d="M12 10v4.5M12 17.5v.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
-            </svg>
-            <span>如果你<strong>实际已经安装过 dsh</strong>，请注意：</span>
-          </div>
-          <ul class="confirm-warn-list">
-            <li>会在应用目录新建一份<strong>独立副本</strong>，与原安装并存</li>
-            <li><strong>不会删除</strong>你原有的 dsh 与 ~/.dsh 数据</li>
-            <li>端口自动复用不冲突，但系统内会存在<strong>两份 dsh</strong></li>
-          </ul>
-        </div>
-
-        <div class="confirm-suggest">
-          <span class="confirm-suggest-icon">💡</span>
-          <p>若你其实已安装，建议返回选择「指定已安装的 dsh 路径」<strong>直接复用</strong>，避免多份安装。</p>
-        </div>
-
+        <h3 class="modal-title">一键安装 dsh</h3>
+        <p class="modal-desc">
+          默认你的电脑<strong>尚未安装</strong> DeepSeek Harness，ClawMate 将在应用目录托管一份 dsh，端口自动复用。<br />
+          如果你<strong>其实已安装</strong>过 dsh，系统里会出现<strong>两份 dsh</strong>——原有的一并保留，不会删除 ~/.dsh 数据。
+        </p>
         <div class="modal-actions">
-          <button id="btn-install-cancel" class="link-btn">返回，重新选择</button>
-          <button id="btn-install-confirm" class="primary-btn small">仍要一键安装</button>
+          <button id="btn-install-cancel" class="link-btn">取消</button>
+          <button id="btn-install-confirm" class="primary-btn small">开始安装</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 指定已安装路径弹窗（点卡片后先介绍，再打开文件选择器） -->
+    <div id="specify-path-modal" class="modal-mask" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="指定已安装的 dsh 路径">
+        <h3 class="modal-title">指定已安装的 dsh 路径</h3>
+        <p class="modal-desc">
+          自动检测只扫描常见 npm 安装位置，扫不到<strong>源码 / 手动安装</strong>的 dsh。<br />
+          <span class="specify-path-cta">点击右侧「选择文件」指定 dsh 执行路径</span><br />
+          <span id="specify-path-desc" class="specify-path-desc"></span>
+        </p>
+        <div class="modal-actions">
+          <button id="btn-specify-cancel" class="link-btn">取消</button>
+          <button id="btn-specify-confirm" class="primary-btn small">选择文件</button>
         </div>
       </div>
     </div>
@@ -189,6 +187,17 @@
         <button id="plugins-close" class="modal-close" aria-label="关闭">✕</button>
         <h3 class="modal-title">ClawMate 插件</h3>
         <p class="muted" style="font-size: 0.7rem">管理注入到 dsh 官方 UI 的增强插件，开关变更后重新进入官方 UI 即生效（无需重启 dsh）</p>
+        <!-- pnpm 基础设施状态：未来接入第三方插件走 dsh plugin add 时需要 pnpm，检测不到时引导一键安装 -->
+        <div class="pnpm-box" id="pnpm-box">
+          <div class="pnpm-state" id="pnpm-state">
+            <span class="pnpm-dot pnpm-dot-loading" id="pnpm-dot"></span>
+            <span id="pnpm-text">正在检测 pnpm...</span>
+          </div>
+          <div class="pnpm-action" id="pnpm-action" hidden>
+            <p class="pnpm-hint">ClawMate 自带插件已就绪，无需 pnpm。接入第三方插件时需要 pnpm，可一键全局安装（npm i -g pnpm）。</p>
+            <button id="btn-install-pnpm" class="pnpm-install-btn">一键安装 pnpm</button>
+          </div>
+        </div>
         <div id="plugins-list" class="plugins-list"></div>
       </div>
     </div>

@@ -902,6 +902,73 @@ main {
   background: rgba(91, 140, 255, 0.12);
 }
 
+/* ---------------- pnpm 基础设施状态（插件管理弹窗内） ---------------- */
+.pnpm-box {
+  margin-top: 0.85rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 0.6rem;
+  background: rgba(127, 127, 127, 0.05);
+}
+.pnpm-state {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.72rem;
+  color: var(--log-text);
+}
+.pnpm-dot {
+  flex-shrink: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--footer-meta);
+}
+.pnpm-dot-loading {
+  background: var(--footer-meta);
+  animation: pnpm-blip 1s ease-in-out infinite;
+}
+.pnpm-dot-ok {
+  background: #34d399;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.5);
+}
+.pnpm-dot-miss {
+  background: #f59e0b;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.4);
+}
+@keyframes pnpm-blip {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+.pnpm-action {
+  margin-top: 0.55rem;
+}
+.pnpm-hint {
+  margin: 0 0 0.5rem;
+  font-size: 0.66rem;
+  color: var(--footer-meta);
+  line-height: 1.4;
+}
+.pnpm-install-btn {
+  width: 100%;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid rgba(91, 140, 255, 0.5);
+  border-radius: 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: rgba(91, 140, 255, 0.12);
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+.pnpm-install-btn:hover {
+  background: rgba(91, 140, 255, 0.2);
+}
+.pnpm-install-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* ============================================================
    首屏检测全流程：声呐环扫描（结果即动画，单页零割裂）
    - 动画只用 transform/opacity（GPU 合成，mac/win/linux 表现一致）
@@ -1353,7 +1420,7 @@ main {
 .nd-rescan svg { transition: transform 0.45s ease; }
 .nd-rescan:hover svg { transform: rotate(180deg); }
 
-/* 安装冲突提醒弹窗（结构化布局：标题 → 说明 → 警告框 → 建议 → 按钮） */
+/* 一键安装确认弹窗：中性说明（非警告样式） */
 .modal-desc {
   font-size: 0.74rem;
   line-height: 1.7;
@@ -1361,58 +1428,22 @@ main {
   text-align: left;
   margin: 0.1rem 0 0.9rem;
 }
-.confirm-warn {
-  margin: 0 0 0.7rem;
-  padding: 0.75rem 0.85rem;
-  border: 1px solid rgba(255, 158, 70, 0.4);
-  border-radius: 0.7rem;
-  background: rgba(255, 158, 70, 0.07);
-  color: var(--text);
-  text-align: left;
-}
-.confirm-warn-head {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.74rem;
-  line-height: 1.5;
-  color: var(--text);
-}
-.confirm-warn-head svg {
-  flex-shrink: 0;
-  color: var(--danger);
-}
-.confirm-warn-list {
-  margin: 0.45rem 0 0;
-  padding-left: 1.35rem;
-  font-size: 0.7rem;
-  line-height: 1.85;
-  color: var(--muted);
-}
-.confirm-warn strong { color: var(--text); }
-.confirm-suggest {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.45rem;
-  margin: 0 0 1rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid rgba(91, 140, 255, 0.3);
-  border-radius: 0.6rem;
-  background: rgba(91, 140, 255, 0.06);
-  text-align: left;
-}
-.confirm-suggest-icon {
-  flex-shrink: 0;
-  font-size: 0.85rem;
-  line-height: 1.4;
-}
-.confirm-suggest p {
-  margin: 0;
-  font-size: 0.7rem;
+/* 指定路径弹窗：平台化源码入口参考（第 1 行说明，第 2 行 code 路径，不换行溢出） */
+.specify-path-desc {
+  display: block;
+  margin-top: 0.2rem;
   line-height: 1.7;
-  color: var(--muted);
 }
-.confirm-suggest strong { color: var(--primary); }
+/* 路径：深色加粗纯文本（等宽字体，无标签包裹、无底色） */
+.specify-path-desc strong {
+  font-weight: 700;
+  color: var(--text);
+}
+/* 指定路径弹窗：引导用户点「选择文件」的引导句（位于平台说明之前） */
+.specify-path-cta {
+  display: block;
+  color: var(--primary);
+}
 /* 弹窗底部按钮：左右对称胶囊（左=次级描边 / 右=主渐变），同高垂直居中 */
 .modal-actions {
   display: flex;

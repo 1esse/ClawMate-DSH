@@ -5,6 +5,7 @@ import { registerIpc } from './ipc'
 import { cleanupDsh, isDshAlive, startDsh } from './dsh'
 import { setupAutoUpdater, checkForUpdatesManually } from './updater'
 import { findNode } from './runtime'
+import { ensureFullPath } from './env'
 import { DSH_URL } from './paths'
 import { installDsh, uninstallDsh, isDshInstalled } from './install'
 
@@ -189,6 +190,11 @@ if (!gotLock) {
   })
 
   app.whenReady().then(() => {
+    // 关键：让主进程拿到用户终端一样的完整 PATH（~/.nvm、/opt/homebrew 等）。
+    // Finder/Launchpad 双击启动时 PATH 是 launchd 默认（稀疏），不含 nvm/homebrew → 裸
+    // spawnSync('pnpm') 会"找不到"。注入完整 PATH 后，pnpm 探测/安装即与用户终端完全一致。
+    ensureFullPath()
+
     // macOS dock 显示 ClawMate 图标
     const iconPath = appIconPath()
     if (process.platform === 'darwin' && app.dock && iconPath) {

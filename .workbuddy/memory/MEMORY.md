@@ -7,6 +7,9 @@
 ## 代码约定
 - **始终默认跨平台**（mac/win/linux），写完自查平台差异（命令/路径/spawn/图标/环境变量），不依赖用户提醒
 - 生产环境 PATH 精简 → node 探测必须扫描常见安装目录（mac: nvm/brew；win: Program Files/APPDATA nvm）+ 子进程 PATH 注入 node 目录
+- **GUI 启动 Electron 主进程 PATH 是 launchd 默认（/usr/bin:/bin:/usr/sbin:/sbin），不含 ~/.nvm、/opt/homebrew**——终端能用 ≠ app 能用（终端 shell 注入 nvm PATH，app 不继承）。**正解 = 用 shell-path 从用户默认 shell 读完整真实 PATH 注入主进程（src/main/env.ts `ensureFullPath()`，app.whenReady 第一行调用，win32 无需处理），此后所有裸 `spawnSync('<cmd>')` 结果 ≡ 用户终端 ≡ 下游实际使用。** 这是 2026-08-27 终极定论。
+  - 切忌用「目录扫描兜底」找第二个可执行文件（findNode 兜底扫出 `~/.nvm/v25` 的 pnpm 10.32.1，而终端 PATH 用 `v24` 的 11.21.0 → app 显示 ≠ 终端，纯误导）。目录扫描找到的 pnpm/node 根本不在下游（dsh `spawnSync('pnpm')`）的子进程 PATH 里。
+  - 只有「便携运行时/自托管 node」这类主进程 PATH 与 shell 都无法覆盖的才需要 findNode 扫目录；PATH 里的常规工具一律裸探测。
 - 图标按平台：dev png / mac icns / win ico
 - npm scripts 用 cross-env（Windows 不认 `env -u`）
 
@@ -24,6 +27,12 @@
 - 定位官方 UI 元素：**优先 `data-slot` 属性**（如 `[data-slot="conversation.composer.dock"]`，官方 slot 契约、跨版本稳定）而非全文文本搜索或哈希类名
 - 插件注释块内**禁止出现 `*/` 序列**（会提前终止块注释 → SyntaxError）
 - 浏览器端 cordis 把每个 client 插件当插件加载：**factory 必须返回 { apply }**，否则 "invalid plugin received undefined"
+- **「插件失效」根因 + 回归官方方法（2026-08-27 定论，覆盖旧"手写文件注入"方案）**：插件被 cordis 加载的契约 = web profile 的 `package.json`（`dependencies` 含 `@clawmate/*` + `dsh.profile.bundles` 含插件名）+ pnpm 落地的实体。**正解是官方 `dsh plugin --profile web add file:<绝对路径>`**，由 dsh 内部 `spawnSync('pnpm', args)`（cwd=profile 目录）注册依赖 + 自动 `reconcilePlugins` 写 `dsh.profile.bundles`；`nodeLinker: hoisted` 把实体落到 `<profile>/node_modules/@clawmate/*`。
+  - **为什么旧"手写文件注入"是错的（用户明确批评）**：绕过 plugin 命令手改 package.json + 复制实体到 `profiles/node_modules`，极易写错位置，且 dsh 启动的 `healProfilesModuleFallback` 每次重建 `profiles/node_modules` 会清空复制的实体。用户明确要求"用 dsh 官方方法，不要文件注入"。
+  - **前置条件**：node 执行 dsh CLI + **pnpm 必须能命中**（`src/main/env.ts` 的 `ensureFullPath` 已把用户 shell 真实 PATH 注入主进程；`detectPnpm`/`installPnpm` 见 pnpm.ts）。两者齐备则官方链路必通。
+  - **幂等**：已装的包 `dsh plugin add` 显示 `Already up to date`，不重复添加。
+  - **验证插件被加载**：`node <dshCli> --profile web --dump-config | grep clawmate`，出现 `# == @clawmate/xxx` + `- id: clawmate-xxx` 即进 bundle 层。dump-config 需带 `--profile web`。
+  - dsh CLI 入口 = `userData/dsh-runtime/node_modules/@deepseek-ai/dsh/lib/bin.js`（`getPaths().dshCliEntry`）；macOS userData = `~/Library/Application Support/<productName>`，productName="ClawMate dsh"。
 
 ## dsh 主题机制（粒子插件适配踩坑，2026-08-20）
 - 初始主题：服务端 bootThemeScript（dsh-client-ui-theme/lib/index.js）用 `matchMedia` 判定（跟随系统时），只设 `body[data-ds-dark-theme]` + html color-scheme，**不设 tokens**

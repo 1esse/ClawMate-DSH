@@ -18,12 +18,15 @@ import {
 } from './dsh'
 import type { DshDetection } from './dsh'
 import { ensureClawmatePlugins } from './plugin-bootstrap'
+import { detectPnpm, installPnpm, type PnpmInfo } from './pnpm'
 import { findNode } from './runtime'
 import { DSH_URL, DSH_STATE_DIR } from './paths'
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { createDonateOrder, checkDonateOrder, DONATE_AMOUNTS, type DonateMethod } from './donate'
+
+export type { PnpmInfo } from './pnpm'
 
 export interface DshStatus {
   installed: boolean
@@ -247,35 +250,43 @@ export function registerIpc(getWindow: () => BrowserWindow | null, callbacks: Ip
     writeFileSync(clawmateConfigPath, JSON.stringify(cfg, null, 2), 'utf-8')
   }
 
-  // 扫描共享层 @clawmate 插件（~/.dsh/profiles/node_modules/@clawmate/*），返回名称+描述
+  // 扫描 @clawmate 插件实体，返回名称+描述。
+  // 官方 `dsh plugin add`（nodeLinker: hoisted）落地到 <profile>/node_modules/@clawmate；
+  // 兼容旧手写方案的 profiles/node_modules/@clawmate。两处都扫，按 name 去重。
   const listClawmatePlugins = (): Array<{ name: string; description: string }> => {
-    const base = join(homedir(), '.dsh', 'profiles', 'node_modules', '@clawmate')
-    try {
-      if (!existsSync(base)) return []
-      const out: Array<{ name: string; description: string }> = []
-      for (const dir of readdirSync(base)) {
-        const pkgPath = join(base, dir, 'package.json')
-        if (!existsSync(pkgPath)) continue
-        try {
-          const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8')) as { name?: string; description?: string }
-          if (pkg.name) out.push({ name: pkg.name, description: pkg.description || '' })
-        } catch {
-          /* skip */
+    const roots = [
+      join(homedir(), '.dsh', 'profiles', 'web', 'node_modules', '@clawmate'), // 官方方法（web profile workspace）
+      join(homedir(), '.dsh', 'profiles', 'node_modules', '@clawmate') // 旧 flat fallback 残留
+    ]
+    const seen = new Set<string>()
+    const out: Array<{ name: string; description: string }> = []
+    for (const base of roots) {
+      try {
+        if (!existsSync(base)) continue
+        for (const dir of readdirSync(base)) {
+          const pkgPath = join(base, dir, 'package.json')
+          if (!existsSync(pkgPath)) continue
+          try {
+            const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8')) as { name?: string; description?: string }
+            if (pkg.name && !seen.has(pkg.name)) {
+              seen.add(pkg.name)
+              out.push({ name: pkg.name, description: pkg.description || '' })
+            }
+          } catch {
+            /* skip */
+          }
         }
+      } catch {
+        /* skip */
       }
-      return out
-    } catch {
-      return []
     }
+    return out
   }
 
   ipcMain.handle('clawmate:list-plugins', async (): Promise<Array<{ name: string; description: string }>> => {
-    // 打开插件管理时先保障插件存在（dsh 升级/重装会清掉共享层 @clawmate 实体，自动补装）
-    try {
-      await ensureClawmatePlugins(() => {})
-    } catch {
-      /* 补装失败不阻塞列表 */
-    }
+    // 注意：此处不再每次打开弹窗都跑 ensureClawmatePlugins()——那是同步 spawnSync pnpm
+    // （dsh plugin add），每次 0.5~0.7s，会让弹窗"卡一下"才显示。补装职责已由
+    // startDsh（dsh.ts 启动前）和 dsh:install（安装完成后）承担，这里只读列表，纯 IO。
     return listClawmatePlugins()
   })
   ipcMain.handle('clawmate:get-config', async (): Promise<{ plugins: ClawmatePluginMap }> => {
@@ -295,6 +306,16 @@ export function registerIpc(getWindow: () => BrowserWindow | null, callbacks: Ip
       }
     }
   )
+
+  // ---- ClawMate 插件管理：pnpm 探测（安装第三方插件的基础设施）----
+  ipcMain.handle('clawmate:check-pnpm', async (): Promise<PnpmInfo> => {
+    return detectPnpm()
+  })
+  ipcMain.handle('clawmate:install-pnpm', async (event): Promise<{ ok: boolean; error?: string }> => {
+    const win = getWindow()
+    const log = (line: string) => send(win, 'dsh:log', line)
+    return installPnpm(log)
+  })
 
   // 打赏：创建订单（微信扫码 / 支付宝跳转）
   ipcMain.handle(

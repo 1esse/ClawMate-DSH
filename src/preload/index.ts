@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, clipboard } from 'electron'
-import type { DshStatus } from '../main/ipc'
+import type { DshStatus, PnpmInfo } from '../main/ipc'
 
 const api = {
   /** 获取安装/运行状态 */
@@ -46,6 +46,10 @@ const api = {
     ipcRenderer.invoke('clawmate:get-config'),
   setClawmatePlugin: (name: string, enabled: boolean): Promise<{ ok: boolean }> =>
     ipcRenderer.invoke('clawmate:set-plugin', name, enabled),
+  /** pnpm：检测是否已安装（装第三方插件的基础设施） */
+  checkPnpm: (): Promise<PnpmInfo> => ipcRenderer.invoke('clawmate:check-pnpm'),
+  /** pnpm：一键全局安装（npm i -g pnpm，走托管 node/npm，镜像回退） */
+  installPnpm: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('clawmate:install-pnpm'),
   /** 打赏：创建订单（amount 元，method: alipay/wechat）→ 返回二维码/支付链接 */
   donateCreateOrder: (
     amount: number,

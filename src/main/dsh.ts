@@ -1,9 +1,9 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, delimiter } from 'node:path'
 import { homedir } from 'node:os'
 import { DSH_PORT, DSH_URL, getPaths } from './paths'
-import { findNode, type LogFn } from './runtime'
+import { findNode, type LogFn, type NodeRuntime } from './runtime'
 import { ensureClawmatePlugins } from './plugin-bootstrap'
 
 let child: ChildProcess | null = null
@@ -46,9 +46,15 @@ function readSettings(): { customDshPath?: string } {
     return {}
   }
 }
-function writeSettings(patch: { customDshPath?: string }): void {
+function writeSettings(patch: { customDshPath?: string | null }): void {
   try {
-    writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), ...patch }, null, 2), 'utf-8')
+    const cur = readSettings()
+    // patch 里值为 null 表示删除该键（如用户指定路径已失效时清除），否则合并更新
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === null) delete (cur as Record<string, unknown>)[k]
+      else (cur as Record<string, unknown>)[k] = v
+    }
+    writeFileSync(settingsFile(), JSON.stringify(cur, null, 2), 'utf-8')
   } catch {
     /* noop */
   }
@@ -76,7 +82,7 @@ export interface DshDetection {
  *   1) 应用托管（userData/dsh-runtime/lib/bin.js）
  *   2) PATH 全局命令（which/where dsh）
  *   3) npm 全局 prefix（npm prefix -g，覆盖自定义 prefix / nvm）
- *   4) 便携旁加载工具（LOCALAPPDATA/APPDATA 下子目录的 deps\portable-node\dsh.cmd，OpenClaw 等）
+ *   4) dsh 自管 CLI（~/.dsh/profiles/node_modules/@deepseek-ai/dsh）
  * 所有候选都会被收集到 candidates，找不到时日志可见完整扫描范围。
  * 找不到 = 未安装（~/.dsh 目录残留不算"已安装"，只代表用过）。
  */
@@ -97,7 +103,11 @@ export function detectDshInstallation(onLog?: LogFn): DshDetection {
       onLog?.(`[dsh 探测] 使用用户指定路径: ${custom}`)
       return { kind: 'custom', path: custom, shell: process.platform === 'win32', candidates }
     }
-    onLog?.(`[dsh 探测] 用户指定的路径不存在: ${custom}（忽略，继续自动检测）`)
+    // 路径不存在：同步清除已保存的 customDshPath，避免每次探测都重复记录这条失效路径。
+    // 用户可能已删掉测试目录/迁移文件，app 再一直记着只会造成日志污染 + 反复提示。
+    writeSettings({ customDshPath: null })
+    invalidateDshDetection() // 让缓存立即失效，下次探测读到的是已清除的状态
+    onLog?.(`[dsh 探测] 用户指定的路径不存在: ${custom}（已清除记录，继续自动检测）`)
   }
 
   // 1) 应用托管（本应用 npm install --prefix userData 的 cli 入口）
@@ -143,23 +153,7 @@ export function detectDshInstallation(onLog?: LogFn): DshDetection {
     /* noop */
   }
 
-  // 4) 便携旁加载工具（OpenClaw 等：deps\portable-node\dsh.cmd）
-  if (process.platform === 'win32') {
-    const home = homedir()
-    const appdata = process.env.APPDATA || join(home, 'AppData', 'Roaming')
-    const local = process.env.LOCALAPPDATA || join(home, 'AppData', 'Local')
-    try {
-      for (const base of [local, appdata]) {
-        for (const sub of readdirSync(base)) {
-          add('便携旁加载', join(base, sub, 'deps', 'portable-node', 'dsh.cmd'))
-        }
-      }
-    } catch {
-      /* noop */
-    }
-  }
-
-  // 5) dsh 自管 CLI（~/.dsh 内部：dsh 自身升级/自装时把 CLI 放在 profiles/node_modules/@deepseek-ai/dsh）
+  // 4) dsh 自管 CLI（~/.dsh 内部：dsh 自身升级/自装时把 CLI 放在 profiles/node_modules/@deepseek-ai/dsh）
   //    这是最常见的"系统已装"位置，之前漏扫会导致已装用户被误判为"未安装" → 诱导误装副本。
   const dshHome = join(homedir(), '.dsh')
   add('~/.dsh 自管', join(dshHome, 'profiles', 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js'))
@@ -215,12 +209,14 @@ export function getCustomDshPath(): string | null {
 
 /**
  * 选择启动方式（按优先级）：
- *   1) 应用托管 → 2) PATH 全局 → 3) npm prefix → 4) 便携旁加载
+ *   1) 应用托管 → 2) PATH 全局 → 3) npm prefix → 4) dsh 自管
  *   → 5) npm exec 拉官方包到缓存（兜底） → 6) 裸 npx（极端兜底，Windows 需 shell）
+ * @param rt 已解析的 Node 运行时（startDsh 传入复用，避免重复探测）
  */
-function pickLaunch(onLog?: LogFn): { cmd: string; args: string[]; label: string; shell?: boolean } | null {
-  const rt = findNode()
-  if (!rt) return null
+function pickLaunch(
+  onLog: LogFn | undefined,
+  rt: NodeRuntime
+): { cmd: string; args: string[]; label: string; shell?: boolean } | null {
   const noOpen = ['web', '--no-open']
   const det = detectDshInstallation(onLog)
   if (det.path) {
@@ -277,9 +273,14 @@ export async function startDsh(onLog: LogFn): Promise<{ ok: boolean; pid?: numbe
     /* 补装失败不阻塞启动 */
   }
 
-  const launch = pickLaunch(onLog)
-  if (!launch) {
+  const rt = findNode()
+  if (!rt) {
     onLog('未找到可用的 Node 运行时，请先安装 dsh')
+    return { ok: false }
+  }
+  const launch = pickLaunch(onLog, rt)
+  if (!launch) {
+    onLog('未找到可用的启动方式')
     return { ok: false }
   }
   externalDsh = false
@@ -292,8 +293,7 @@ export async function startDsh(onLog: LogFn): Promise<{ ok: boolean; pid?: numbe
   // 关键：把 node 运行时目录注入子进程 PATH —— dsh bin 脚本依赖 #!/usr/bin/env node（或 .cmd 内 node），
   // 生产环境 PATH 精简找不到 node 会 exit 127。统一注入 node 目录（对系统 dsh 分支尤其重要：
   // dsh 脚本在 npm 全局 bin，node.exe 在另一处）
-  const rtForPath = findNode()
-  const nodeDir = rtForPath ? dirname(rtForPath.nodeBin) : ''
+  const nodeDir = rt ? dirname(rt.nodeBin) : ''
   // 安全 cwd：固定到 app 专属 userData，不继承主进程（避免 cwd 落 ~/Documents 等 macOS 受保护 TCC 目录，
   // 导致子进程触发「文稿」授权弹窗；Windows 无此机制但同样避免野路径）
   const safeCwd = getPaths().userData
